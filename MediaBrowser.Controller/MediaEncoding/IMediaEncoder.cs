@@ -246,21 +246,6 @@ namespace MediaBrowser.Controller.MediaEncoding
         bool SetFFmpegPath();
 
         /// <summary>
-        /// Gets the primary playlist of .vob files.
-        /// </summary>
-        /// <param name="path">The to the .vob files.</param>
-        /// <param name="titleNumber">The title number to start with.</param>
-        /// <returns>A playlist.</returns>
-        IReadOnlyList<string> GetPrimaryPlaylistVobFiles(string path, uint? titleNumber);
-
-        /// <summary>
-        /// Gets the primary playlist of .m2ts files.
-        /// </summary>
-        /// <param name="path">The to the .m2ts files.</param>
-        /// <returns>A playlist.</returns>
-        IReadOnlyList<string> GetPrimaryPlaylistM2tsFiles(string path);
-
-        /// <summary>
         /// Gets the input path argument from <see cref="EncodingJobInfo"/>.
         /// </summary>
         /// <param name="state">The <see cref="EncodingJobInfo"/>.</param>
@@ -276,10 +261,12 @@ namespace MediaBrowser.Controller.MediaEncoding
         string GetInputPathArgument(string path, MediaSourceInfo mediaSource);
 
         /// <summary>
-        /// Generates a FFmpeg concat config for the source.
+        /// Gets a script for FFmpeg's concat demuxer which plays the main title of a disc.
+        /// It has to be opened with <see cref="EncodingHelper.DiscInputOptions"/>.
         /// </summary>
-        /// <param name="source">The <see cref="MediaSourceInfo"/>.</param>
-        /// <param name="concatFilePath">The path the config should be written to.</param>
-        void GenerateConcatConfig(MediaSourceInfo source, string concatFilePath);
+        /// <param name="path">The item path.</param>
+        /// <param name="mediaSource">The <see cref="MediaSourceInfo"/>.</param>
+        /// <returns>The path to the script, or <c>null</c> if the source isn't a supported disc.</returns>
+        string GetDiscScriptPath(string path, MediaSourceInfo mediaSource);
     }
 }

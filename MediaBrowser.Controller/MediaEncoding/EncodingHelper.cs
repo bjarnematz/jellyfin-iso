@@ -47,6 +47,11 @@ namespace MediaBrowser.Controller.MediaEncoding
         /// </summary>
         public const string LevelValidationRegexStr = @"-?[0-9]+(?:\.[0-9]+)?";
 
+        /// <summary>
+        /// The FFmpeg input options needed to open the script of a disc, see <see cref="IMediaEncoder.GetDiscScriptPath"/>.
+        /// </summary>
+        public const string DiscInputOptions = "-protocol_whitelist file,subfile,concatf -f concat -safe 0";
+
         private const string _defaultMjpegEncoder = "mjpeg";
 
         private const string QsvAlias = "qs";
@@ -1264,23 +1269,13 @@ namespace MediaBrowser.Controller.MediaEncoding
                 arg.Append(canvasArgs);
             }
 
-            if (state.MediaSource.VideoType == VideoType.Dvd || state.MediaSource.VideoType == VideoType.BluRay)
+            if (_mediaEncoder.GetDiscScriptPath(state.MediaPath, state.MediaSource) is not null)
             {
-                var concatFilePath = Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat", state.MediaSource.Id + ".concat");
-                if (!File.Exists(concatFilePath))
-                {
-                    _mediaEncoder.GenerateConcatConfig(state.MediaSource, concatFilePath);
-                }
+                arg.Append(' ').Append(DiscInputOptions);
+            }
 
-                arg.Append(" -f concat -safe 0 -i \"")
-                    .Append(concatFilePath)
-                    .Append("\" ");
-            }
-            else
-            {
-                arg.Append(" -i ")
-                    .Append(_mediaEncoder.GetInputPathArgument(state));
-            }
+            arg.Append(" -i ")
+                .Append(_mediaEncoder.GetInputPathArgument(state));
 
             if (NeedsExternalSubtitleMuxing(state))
             {
@@ -6384,7 +6379,7 @@ namespace MediaBrowser.Controller.MediaEncoding
                         string.Join(',', overlayFilters));
 
                 var mapPrefix = Convert.ToInt32(state.SubtitleStream.IsExternal);
-                var subtitleStreamIndex = GetSubtitleStreamIndexForFfmpeg(state.MediaSource, state.SubtitleStream);
+                var subtitleStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.SubtitleStream);
                 var videoStreamIndex = FindIndex(state.MediaSource.MediaStreams, state.VideoStream);
 
                 if (hasSubs)
@@ -8023,24 +8018,6 @@ namespace MediaBrowser.Controller.MediaEncoding
             }
 
             return -1;
-        }
-
-        public static int GetSubtitleStreamIndexForFfmpeg(MediaSourceInfo mediaSource, MediaStream subtitleStream)
-        {
-            var index = FindIndex(mediaSource.MediaStreams, subtitleStream);
-            if (index == -1 || subtitleStream.IsExternal || mediaSource.VideoType != VideoType.BluRay)
-            {
-                return index;
-            }
-
-            var hiddenStreamsBefore = mediaSource.MediaStreams.Count(s =>
-                s.Type == MediaStreamType.Audio
-                && !s.IsExternal
-                && (string.Equals(s.Codec, "truehd", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(s.Codec, "atmos", StringComparison.OrdinalIgnoreCase))
-                && s.Index < subtitleStream.Index);
-
-            return index + hiddenStreamsBefore;
         }
 
         public static bool IsCopyCodec(string codec)

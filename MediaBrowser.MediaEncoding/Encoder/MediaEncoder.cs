@@ -23,6 +23,7 @@ using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Extensions;
 using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.MediaEncoding.Discs;
 using MediaBrowser.MediaEncoding.Probing;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Dlna;
@@ -52,11 +53,12 @@ namespace MediaBrowser.MediaEncoding.Encoder
         /// </summary>
         internal const int DefaultHdrImageExtractionTimeout = 20000;
 
+        private const string DiscContainer = "disc";
+
         private readonly ILogger<MediaEncoder> _logger;
         private readonly IServerConfigurationManager _configurationManager;
         private readonly IFileSystem _fileSystem;
         private readonly ILocalizationManager _localization;
-        private readonly IBlurayExaminer _blurayExaminer;
         private readonly IConfiguration _config;
         private readonly IServerConfigurationManager _serverConfig;
         private readonly string _startupOptionFFmpegPath;
@@ -112,7 +114,6 @@ namespace MediaBrowser.MediaEncoding.Encoder
             ILogger<MediaEncoder> logger,
             IServerConfigurationManager configurationManager,
             IFileSystem fileSystem,
-            IBlurayExaminer blurayExaminer,
             ILocalizationManager localization,
             IConfiguration config,
             IServerConfigurationManager serverConfig)
@@ -120,7 +121,6 @@ namespace MediaBrowser.MediaEncoding.Encoder
             _logger = logger;
             _configurationManager = configurationManager;
             _fileSystem = fileSystem;
-            _blurayExaminer = blurayExaminer;
             _localization = localization;
             _config = config;
             _serverConfig = serverConfig;
@@ -420,14 +420,31 @@ namespace MediaBrowser.MediaEncoding.Encoder
             var extractChapters = request.ExtractChapters;
             var extraArgs = GetExtraArguments(request);
 
+            var inputArgument = GetInputArgument(request.MediaSource.Path, request.MediaSource);
+            var discTitle = GetMainDiscTitle(request.MediaSource.Path, request.MediaSource);
+            if (discTitle is not null)
+            {
+                if (request.MediaSource.VideoType == VideoType.BluRay)
+                {
+                    // Languages are assigned by stream id, which isn't available through the script
+                    inputArgument = EncodingUtils.GetInputArgument("file", discTitle.Segments[0].Files[0], MediaProtocol.File);
+                }
+                else
+                {
+                    inputArgument = GetInputPathArgument(request.MediaSource.Path, request.MediaSource);
+                    extraArgs += " " + EncodingHelper.DiscInputOptions;
+                }
+            }
+
             return GetMediaInfoInternal(
-                GetInputArgument(request.MediaSource.Path, request.MediaSource),
+                inputArgument,
                 request.MediaSource.Path,
                 request.MediaSource.Protocol,
                 extractChapters,
                 extraArgs,
                 request.MediaType == DlnaProfileType.Audio,
                 request.MediaSource.VideoType,
+                discTitle,
                 cancellationToken);
         }
 
@@ -508,6 +525,7 @@ namespace MediaBrowser.MediaEncoding.Encoder
             string probeSizeArgument,
             bool isAudio,
             VideoType? videoType,
+            DiscTitle discTitle,
             CancellationToken cancellationToken)
         {
             var args = extractChapters
@@ -588,6 +606,11 @@ namespace MediaBrowser.MediaEncoding.Encoder
                     }
                 }
 
+                if (discTitle is not null)
+                {
+                    DiscScript.Apply(discTitle, result);
+                }
+
                 return new ProbeResultNormalizer(_logger, _localization).GetMediaInfo(result, videoType, isAudio, primaryPath, protocol);
             }
         }
@@ -628,6 +651,11 @@ namespace MediaBrowser.MediaEncoding.Encoder
             CancellationToken cancellationToken)
         {
             var inputArgument = GetInputPathArgument(inputFile, mediaSource);
+            if (GetDiscScriptPath(inputFile, mediaSource) is not null)
+            {
+                // The container is the one of the files on the disc
+                container = DiscContainer;
+            }
 
             if (!isAudio)
             {
@@ -771,7 +799,11 @@ namespace MediaBrowser.MediaEncoding.Encoder
                 args = "-skip_frame nokey " + args;
             }
 
-            if (!string.IsNullOrWhiteSpace(container))
+            if (string.Equals(container, DiscContainer, StringComparison.Ordinal))
+            {
+                args = EncodingHelper.DiscInputOptions + " " + args;
+            }
+            else if (!string.IsNullOrWhiteSpace(container))
             {
                 var inputFormat = EncodingHelper.GetInputFormat(container);
                 if (!string.IsNullOrWhiteSpace(inputFormat))
@@ -1260,113 +1292,58 @@ namespace MediaBrowser.MediaEncoding.Encoder
         }
 
         /// <inheritdoc />
-        public IReadOnlyList<string> GetPrimaryPlaylistVobFiles(string path, uint? titleNumber)
-        {
-            // Eliminate menus and intros by omitting VIDEO_TS.VOB and all subsequent title .vob files ending with _0.VOB
-            var allVobs = _fileSystem.GetFiles(path, true)
-                .Where(file => string.Equals(file.Extension, ".VOB", StringComparison.OrdinalIgnoreCase))
-                .Where(file => !string.Equals(file.Name, "VIDEO_TS.VOB", StringComparison.OrdinalIgnoreCase))
-                .Where(file => !file.Name.EndsWith("_0.VOB", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(i => i.FullName)
-                .ToList();
-
-            if (titleNumber.HasValue)
-            {
-                var prefix = string.Format(CultureInfo.InvariantCulture, "VTS_{0:D2}_", titleNumber.Value);
-                var vobs = allVobs.Where(i => i.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
-
-                if (vobs.Count > 0)
-                {
-                    return vobs.Select(i => i.FullName).ToList();
-                }
-
-                _logger.LogWarning("Could not determine .vob files for title {Title} of {Path}.", titleNumber, path);
-            }
-
-            // Check for multiple big titles (> 900 MB)
-            var titles = allVobs
-                .Where(vob => vob.Length >= 900 * 1024 * 1024)
-                .Select(vob => _fileSystem.GetFileNameWithoutExtension(vob).AsSpan().RightPart('_').ToString())
-                .Distinct()
-                .ToList();
-
-            // Fall back to first title if no big title is found
-            if (titles.Count == 0)
-            {
-                titles.Add(_fileSystem.GetFileNameWithoutExtension(allVobs[0]).AsSpan().RightPart('_').ToString());
-            }
-
-            // Aggregate all .vob files of the titles
-            return allVobs
-                .Where(vob => titles.Contains(_fileSystem.GetFileNameWithoutExtension(vob).AsSpan().RightPart('_').ToString()))
-                .Select(i => i.FullName)
-                .Order()
-                .ToList();
-        }
-
-        /// <inheritdoc />
-        public IReadOnlyList<string> GetPrimaryPlaylistM2tsFiles(string path)
-            => _blurayExaminer.GetDiscInfo(path).Files;
-
-        /// <inheritdoc />
         public string GetInputPathArgument(EncodingJobInfo state)
             => GetInputPathArgument(state.MediaPath, state.MediaSource);
 
         /// <inheritdoc />
         public string GetInputPathArgument(string path, MediaSourceInfo mediaSource)
         {
-            return mediaSource.VideoType switch
-            {
-                VideoType.Dvd => GetInputArgument(GetPrimaryPlaylistVobFiles(path, null), mediaSource),
-                VideoType.BluRay => GetInputArgument(GetPrimaryPlaylistM2tsFiles(path), mediaSource),
-                _ => GetInputArgument(path, mediaSource)
-            };
+            var scriptPath = GetDiscScriptPath(path, mediaSource);
+            return scriptPath is null
+                ? GetInputArgument(path, mediaSource)
+                : EncodingUtils.GetInputArgument("file", scriptPath, MediaProtocol.File);
         }
 
         /// <inheritdoc />
-        public void GenerateConcatConfig(MediaSourceInfo source, string concatFilePath)
+        public string GetDiscScriptPath(string path, MediaSourceInfo mediaSource)
         {
-            // Get all playable files
-            IReadOnlyList<string> files;
-            var videoType = source.VideoType;
-            if (videoType == VideoType.Dvd)
+            var title = GetMainDiscTitle(path, mediaSource);
+            return title is null
+                ? null
+                : DiscScript.Write(title, path, Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat"));
+        }
+
+        private DiscTitle GetMainDiscTitle(string path, MediaSourceInfo mediaSource)
+        {
+            var isDvd = mediaSource.VideoType == VideoType.Dvd
+                || (mediaSource.VideoType == VideoType.Iso && mediaSource.IsoType == IsoType.Dvd);
+            if ((!isDvd && mediaSource.VideoType != VideoType.BluRay)
+                || mediaSource.Protocol != MediaProtocol.File
+                || string.IsNullOrEmpty(path))
             {
-                files = GetPrimaryPlaylistVobFiles(source.Path, null);
+                return null;
             }
-            else if (videoType == VideoType.BluRay)
+
+            try
             {
-                files = GetPrimaryPlaylistM2tsFiles(source.Path);
+                var title = isDvd
+                    ? DvdReader.SelectMainTitle(DvdReader.ReadTitles(path))
+                    : BlurayReader.SelectMainTitle(BlurayReader.ReadTitles(path));
+                if (title is null)
+                {
+                    _logger.LogError("No playable title found on disc {Path}", path);
+                }
+                else
+                {
+                    _logger.LogDebug("Using title {Number} ({Duration}) of disc {Path}", title.Number, title.Duration, path);
+                }
+
+                return title;
             }
-            else
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentOutOfRangeException)
             {
-                return;
-            }
-
-            // Generate concat configuration entries for each file and write to file
-            Directory.CreateDirectory(Path.GetDirectoryName(concatFilePath));
-            using var sw = new FormattingStreamWriter(concatFilePath, CultureInfo.InvariantCulture);
-            foreach (var path in files)
-            {
-                var mediaInfoResult = GetMediaInfo(
-                    new MediaInfoRequest
-                    {
-                        MediaType = DlnaProfileType.Video,
-                        MediaSource = new MediaSourceInfo
-                        {
-                            Path = path,
-                            Protocol = MediaProtocol.File,
-                            VideoType = videoType
-                        }
-                    },
-                    CancellationToken.None).GetAwaiter().GetResult();
-
-                var duration = TimeSpan.FromTicks(mediaInfoResult.RunTimeTicks.Value).TotalSeconds;
-
-                // Add file path stanza to concat configuration
-                sw.WriteLine("file '{0}'", path.Replace("'", @"'\''", StringComparison.Ordinal));
-
-                // Add duration stanza to concat configuration
-                sw.WriteLine("duration {0}", duration);
+                _logger.LogError(ex, "Error reading disc {Path}", path);
+                return null;
             }
         }
 

@@ -38,7 +38,6 @@ public class ProbeProviderTests
         _probeProvider = new ProbeProvider(
             mediaSourceManager.Object,
             Mock.Of<IMediaEncoder>(),
-            Mock.Of<IBlurayExaminer>(),
             Mock.Of<ILocalizationManager>(),
             Mock.Of<IChapterManager>(),
             Mock.Of<IServerConfigurationManager>(),

@@ -81,7 +81,6 @@ public class ProcessWrapperTests
             Mock.Of<ILogger<MediaEncoder>>(),
             Mock.Of<IServerConfigurationManager>(),
             Mock.Of<IFileSystem>(),
-            Mock.Of<IBlurayExaminer>(),
             Mock.Of<ILocalizationManager>(),
             new ConfigurationBuilder().Build(),
             Mock.Of<IServerConfigurationManager>());

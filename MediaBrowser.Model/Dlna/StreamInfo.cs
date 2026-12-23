@@ -280,6 +280,7 @@ public class StreamInfo
     /// Gets a value indicating whether the stream is direct.
     /// </summary>
     public bool IsDirectStream => MediaSource?.VideoType is not (VideoType.Dvd or VideoType.BluRay)
+        && MediaSource?.IsoType is not IsoType.Dvd
         && PlayMethod is PlayMethod.DirectStream or PlayMethod.DirectPlay;
 
     /// <summary>

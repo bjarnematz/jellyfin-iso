@@ -520,6 +520,13 @@ namespace MediaBrowser.Controller.Entities
                     VideoType = newVideo.VideoType;
                     updateType |= ItemUpdateType.MetadataImport;
                 }
+
+                // A failed detection must not clear a known type
+                if (newVideo.IsoType.HasValue && IsoType != newVideo.IsoType)
+                {
+                    IsoType = newVideo.IsoType;
+                    updateType |= ItemUpdateType.MetadataImport;
+                }
             }
 
             return updateType;

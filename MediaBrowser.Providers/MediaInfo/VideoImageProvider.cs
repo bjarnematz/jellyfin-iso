@@ -59,7 +59,7 @@ namespace MediaBrowser.Providers.MediaInfo
             var video = (Video)item;
 
             // No support for these
-            if (video.IsPlaceHolder || video.VideoType == VideoType.Dvd)
+            if (video.IsPlaceHolder)
             {
                 return Task.FromResult(new DynamicImageResponse { HasImage = false });
             }
@@ -84,8 +84,7 @@ namespace MediaBrowser.Providers.MediaInfo
             };
 
             // If we know the duration, grab it from 10% into the video. Otherwise just 10 seconds in.
-            // Always use 10 seconds for dvd because our duration could be out of whack
-            var imageOffset = item.VideoType != VideoType.Dvd && item.RunTimeTicks > 0
+            var imageOffset = item.RunTimeTicks > 0
                                   ? TimeSpan.FromTicks(item.RunTimeTicks.Value / 10)
                                   : TimeSpan.FromSeconds(10);
 

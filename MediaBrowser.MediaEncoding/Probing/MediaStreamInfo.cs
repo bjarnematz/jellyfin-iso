@@ -16,6 +16,13 @@ namespace MediaBrowser.MediaEncoding.Probing
         public int Index { get; set; }
 
         /// <summary>
+        /// Gets or sets the id of the stream inside of its container.
+        /// </summary>
+        /// <value>The id as a hexadecimal number.</value>
+        [JsonPropertyName("id")]
+        public string? Id { get; set; }
+
+        /// <summary>
         /// Gets or sets the profile.
         /// </summary>
         /// <value>The profile.</value>

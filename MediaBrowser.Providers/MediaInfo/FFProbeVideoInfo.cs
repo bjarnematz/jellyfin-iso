@@ -33,7 +33,6 @@ namespace MediaBrowser.Providers.MediaInfo
         private readonly ILogger<FFProbeVideoInfo> _logger;
         private readonly IMediaSourceManager _mediaSourceManager;
         private readonly IMediaEncoder _mediaEncoder;
-        private readonly IBlurayExaminer _blurayExaminer;
         private readonly ILocalizationManager _localization;
         private readonly IChapterManager _chapterManager;
         private readonly IServerConfigurationManager _config;
@@ -48,7 +47,6 @@ namespace MediaBrowser.Providers.MediaInfo
             ILogger<FFProbeVideoInfo> logger,
             IMediaSourceManager mediaSourceManager,
             IMediaEncoder mediaEncoder,
-            IBlurayExaminer blurayExaminer,
             ILocalizationManager localization,
             IChapterManager chapterManager,
             IServerConfigurationManager config,
@@ -62,7 +60,6 @@ namespace MediaBrowser.Providers.MediaInfo
             _logger = logger;
             _mediaSourceManager = mediaSourceManager;
             _mediaEncoder = mediaEncoder;
-            _blurayExaminer = blurayExaminer;
             _localization = localization;
             _chapterManager = chapterManager;
             _config = config;
@@ -80,74 +77,16 @@ namespace MediaBrowser.Providers.MediaInfo
             CancellationToken cancellationToken)
             where T : Video
         {
-            BlurayDiscInfo? blurayDiscInfo = null;
-
             Model.MediaInfo.MediaInfo? mediaInfoResult = null;
 
             if (!item.IsShortcut || options.EnableRemoteContentProbe)
             {
-                if (item.VideoType == VideoType.Dvd)
-                {
-                    // Get list of playable .vob files
-                    var vobs = _mediaEncoder.GetPrimaryPlaylistVobFiles(item.Path, null);
-
-                    // Return if no playable .vob files are found
-                    if (vobs.Count == 0)
-                    {
-                        _logger.LogError("No playable .vob files found in DVD structure, skipping FFprobe.");
-                        return ItemUpdateType.MetadataImport;
-                    }
-
-                    // Fetch metadata of first .vob file
-                    mediaInfoResult = await GetMediaInfo(
-                        new Video
-                        {
-                            Path = vobs[0]
-                        },
-                        cancellationToken).ConfigureAwait(false);
-
-                    // Sum up the runtime of all .vob files skipping the first .vob
-                    for (var i = 1; i < vobs.Count; i++)
-                    {
-                        var tmpMediaInfo = await GetMediaInfo(
-                            new Video
-                            {
-                                Path = vobs[i]
-                            },
-                            cancellationToken).ConfigureAwait(false);
-
-                        mediaInfoResult.RunTimeTicks += tmpMediaInfo.RunTimeTicks;
-                    }
-                }
-                else if (item.VideoType == VideoType.BluRay)
-                {
-                    // Get BD disc information
-                    blurayDiscInfo = GetBDInfo(item.Path);
-
-                    // Return if no playable .m2ts files are found
-                    if (blurayDiscInfo is null || blurayDiscInfo.Files.Length == 0)
-                    {
-                        _logger.LogError("No playable .m2ts files found in Blu-ray structure, skipping FFprobe.");
-                        return ItemUpdateType.MetadataImport;
-                    }
-
-                    // Fetch metadata of first .m2ts file
-                    mediaInfoResult = await GetMediaInfo(
-                        new Video
-                        {
-                            Path = blurayDiscInfo.Files[0]
-                        },
-                        cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    mediaInfoResult = await GetMediaInfo(item, cancellationToken).ConfigureAwait(false);
-                }
+                mediaInfoResult = await GetMediaInfo(item, cancellationToken).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            await Fetch(item, cancellationToken, mediaInfoResult, blurayDiscInfo, options).ConfigureAwait(false);
+            await Fetch(item, cancellationToken, mediaInfoResult, options).ConfigureAwait(false);
 
             return ItemUpdateType.MetadataImport;
         }
@@ -187,7 +126,6 @@ namespace MediaBrowser.Providers.MediaInfo
             Video video,
             CancellationToken cancellationToken,
             Model.MediaInfo.MediaInfo? mediaInfo,
-            BlurayDiscInfo? blurayInfo,
             MetadataRefreshOptions options)
         {
             List<MediaStream> mediaStreams = new List<MediaStream>();
@@ -211,10 +149,6 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
 
                 chapters = mediaInfo.Chapters ?? [];
-                if (blurayInfo is not null)
-                {
-                    FetchBdInfo(video, ref chapters, mediaStreams, blurayInfo);
-                }
             }
             else
             {
@@ -310,79 +244,6 @@ namespace MediaBrowser.Providers.MediaInfo
                         _localization.GetLocalizedString("ChapterNameValue"),
                         (i + 1).ToString(CultureInfo.InvariantCulture));
                 }
-            }
-        }
-
-        private void FetchBdInfo(Video video, ref ChapterInfo[] chapters, List<MediaStream> mediaStreams, BlurayDiscInfo blurayInfo)
-        {
-            var ffmpegVideoStream = mediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Video);
-            var externalStreams = mediaStreams.Where(s => s.IsExternal).ToList();
-
-            // Fill video properties from the BDInfo result
-            mediaStreams.Clear();
-
-            // Rebuild the list with external streams first
-            int index = 0;
-            foreach (var stream in externalStreams.Concat(blurayInfo.MediaStreams))
-            {
-                stream.Index = index++;
-                mediaStreams.Add(stream);
-            }
-
-            if (blurayInfo.RunTimeTicks.HasValue && blurayInfo.RunTimeTicks.Value > 0)
-            {
-                video.RunTimeTicks = blurayInfo.RunTimeTicks;
-            }
-
-            if (blurayInfo.Chapters is not null)
-            {
-                double[] brChapter = blurayInfo.Chapters;
-                chapters = new ChapterInfo[brChapter.Length];
-                for (int i = 0; i < brChapter.Length; i++)
-                {
-                    chapters[i] = new ChapterInfo
-                    {
-                        StartPositionTicks = TimeSpan.FromSeconds(brChapter[i]).Ticks
-                    };
-                }
-            }
-
-            var blurayVideoStream = mediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Video);
-
-            // Use the ffprobe values if these are empty
-            if (blurayVideoStream is not null && ffmpegVideoStream is not null)
-            {
-                // Always use ffmpeg's detected codec since that is what the rest of the codebase expects.
-                blurayVideoStream.Codec = ffmpegVideoStream.Codec;
-                blurayVideoStream.BitRate = blurayVideoStream.BitRate.GetValueOrDefault() == 0 ? ffmpegVideoStream.BitRate : blurayVideoStream.BitRate;
-                blurayVideoStream.Width = blurayVideoStream.Width.GetValueOrDefault() == 0 ? ffmpegVideoStream.Width : blurayVideoStream.Width;
-                blurayVideoStream.Height = blurayVideoStream.Height.GetValueOrDefault() == 0 ? ffmpegVideoStream.Height : blurayVideoStream.Height;
-                blurayVideoStream.ColorRange = ffmpegVideoStream.ColorRange;
-                blurayVideoStream.ColorSpace = ffmpegVideoStream.ColorSpace;
-                blurayVideoStream.ColorTransfer = ffmpegVideoStream.ColorTransfer;
-                blurayVideoStream.ColorPrimaries = ffmpegVideoStream.ColorPrimaries;
-                blurayVideoStream.BitDepth = ffmpegVideoStream.BitDepth;
-                blurayVideoStream.PixelFormat = ffmpegVideoStream.PixelFormat;
-            }
-        }
-
-        /// <summary>
-        /// Gets information about the longest playlist on a bdrom.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <returns>VideoStream.</returns>
-        private BlurayDiscInfo? GetBDInfo(string path)
-        {
-            ArgumentException.ThrowIfNullOrEmpty(path);
-
-            try
-            {
-                return _blurayExaminer.GetDiscInfo(path);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting BDInfo");
-                return null;
             }
         }
 
