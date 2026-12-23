@@ -86,12 +86,16 @@ internal static class DiscScript
         }
 
         var declared = title.Streams.Where(s => s.Codec is not null).ToList();
+        int? GetId(MediaStreamInfo stream) => declared.Count > 0
+            ? declared.ElementAtOrDefault(streams.IndexOf(stream))?.Id
+            : ParseId(stream.Id);
+
         for (var i = 0; i < streams.Count; i++)
         {
             var stream = streams[i];
             var info = declared.Count > 0
                 ? declared.ElementAtOrDefault(i)
-                : title.Streams.FirstOrDefault(s => s.Id == ParseId(stream.Id));
+                : title.Streams.FirstOrDefault(s => s.Id == GetId(stream));
             if (info is null)
             {
                 continue;
@@ -114,10 +118,21 @@ internal static class DiscScript
 
             if (info.IsForced)
             {
-                stream.Disposition = new Dictionary<string, int>(stream.Disposition ?? new Dictionary<string, int>())
-                {
-                    ["forced"] = 1
-                };
+                SetDisposition(stream, "forced");
+            }
+        }
+
+        // The disc lists the regular track of each language before variants like audio descriptions,
+        // while the order inside of the file is arbitrary.
+        foreach (var language in title.Streams.Where(s => s.Title is null).GroupBy(s => s.Language))
+        {
+            var ids = language.Select(s => s.Id);
+            var track = ids
+                .Select(id => streams.Find(s => s.CodecType == CodecType.Audio && GetId(s) == id))
+                .FirstOrDefault(s => s is not null);
+            if (track is not null)
+            {
+                SetDisposition(track, "default");
             }
         }
 
@@ -137,6 +152,12 @@ internal static class DiscScript
             })
             .ToList();
     }
+
+    private static void SetDisposition(MediaStreamInfo stream, string name)
+        => stream.Disposition = new Dictionary<string, int>(stream.Disposition ?? new Dictionary<string, int>())
+        {
+            [name] = 1
+        };
 
     private static int? ParseId(string? id)
         => id is not null
