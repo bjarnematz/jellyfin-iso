@@ -15,6 +15,9 @@ namespace MediaBrowser.MediaEncoding.Discs;
 /// </summary>
 internal static class DiscScript
 {
+    // FFmpeg's subfile protocol can't seek in ranges of 2 GiB or more
+    private const long MaxRangeSize = 1024 * 1024 * 1024;
+
     /// <summary>
     /// Writes a script for the concat demuxer which plays a title.
     /// </summary>
@@ -34,8 +37,14 @@ internal static class DiscScript
         foreach (var stream in title.Streams.Where(s => s.Codec is not null))
         {
             script.Append("stream\n")
-                .Append(CultureInfo.InvariantCulture, $"exact_stream_id 0x{stream.Id:x}\n")
-                .Append(CultureInfo.InvariantCulture, $"stream_codec {stream.Codec}\n");
+                .Append(CultureInfo.InvariantCulture, $"exact_stream_id 0x{stream.Id:x}\n");
+
+            // Every segment has video, and only detecting it reveals details like interlacing
+            if (stream.Id != DvdReader.VideoStreamId)
+            {
+                script.Append(CultureInfo.InvariantCulture, $"stream_codec {stream.Codec}\n");
+            }
+
             if (stream.ExtraData is not null)
             {
                 script.Append(CultureInfo.InvariantCulture, $"stream_extradata {Convert.ToHexStringLower(stream.ExtraData)}\n");
@@ -138,21 +147,47 @@ internal static class DiscScript
 
     private static string GetInput(DiscSegment segment, string scriptPath)
     {
-        var input = "file:" + segment.Files[0];
         if (segment.IsWholeFile)
         {
-            return input;
+            return "file:" + segment.Files[0];
         }
 
-        if (segment.Files.Count > 1)
+        var ranges = GetRanges(segment.Files.Select(f => (f, new FileInfo(f).Length)), segment.Start, segment.Size).ToList();
+        if (ranges.Count == 1)
         {
-            // All segments of a folder read the same files, so the list only depends on the first one
-            var listPath = string.Concat(Path.ChangeExtension(scriptPath, null), "-", segment.Files[0].GetMD5().ToString("N", CultureInfo.InvariantCulture), ".list");
-            WriteIfChanged(listPath, string.Concat(segment.Files.Select(f => "file:" + f + "\n")));
-            input = "concatf:" + listPath;
+            return ranges[0];
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"subfile,,start,{segment.Start},end,{segment.Start + segment.Size},,:{input}");
+        var listPath = string.Create(CultureInfo.InvariantCulture, $"{Path.ChangeExtension(scriptPath, null)}-{segment.Start}.parts");
+        WriteIfChanged(listPath, string.Concat(ranges.Select(r => r + "\n")));
+        return "concatf:" + listPath;
+    }
+
+    /// <summary>
+    /// Splits a byte range into inputs which FFmpeg is able to seek in.
+    /// </summary>
+    /// <param name="files">The files which are read as if they were one file, with their sizes.</param>
+    /// <param name="start">The offset of the first byte.</param>
+    /// <param name="size">The number of bytes.</param>
+    /// <returns>The inputs in order.</returns>
+    internal static IEnumerable<string> GetRanges(IEnumerable<(string Path, long Size)> files, long start, long size)
+    {
+        var end = start + size;
+        var fileStart = 0L;
+        foreach (var file in files)
+        {
+            var fileEnd = fileStart + file.Size;
+            for (var position = Math.Max(start, fileStart); position < Math.Min(end, fileEnd);)
+            {
+                var next = Math.Min(position + MaxRangeSize, Math.Min(end, fileEnd));
+                yield return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"subfile,,start,{position - fileStart},end,{next - fileStart},,:file:{file.Path}");
+                position = next;
+            }
+
+            fileStart = fileEnd;
+        }
     }
 
     private static string Escape(string value)

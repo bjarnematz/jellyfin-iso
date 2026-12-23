@@ -13,6 +13,11 @@ namespace MediaBrowser.MediaEncoding.Discs;
 /// </summary>
 internal static class DvdReader
 {
+    /// <summary>
+    /// The id of the video stream, which is the same on all DVDs.
+    /// </summary>
+    public const int VideoStreamId = 0x1E0;
+
     private const int SectorSize = 2048;
 
     // VIDEO_TS.IFO is the first video file on a disc, right behind the file system.
@@ -228,7 +233,7 @@ internal static class DvdReader
         var isWide = ((video >> 2) & 3) == 3;
         var streams = new List<DiscStream>
         {
-            new(0x1E0, (video >> 6) == 0 ? "mpeg1video" : "mpeg2video", null)
+            new(VideoStreamId, (video >> 6) == 0 ? "mpeg1video" : "mpeg2video", null)
         };
 
         var audioCount = Math.Min(GetUInt16(info, 0x202), (ushort)8);
