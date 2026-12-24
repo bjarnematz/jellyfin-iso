@@ -30,5 +30,11 @@ namespace MediaBrowser.Controller.Providers
         /// Gets or sets the duration.
         /// </summary>
         public long? RunTimeTicks { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the title or the artist come from the name of the file,
+        /// so data from online services is more reliable.
+        /// </summary>
+        public bool IsIdentifiedByPath { get; set; }
     }
 }

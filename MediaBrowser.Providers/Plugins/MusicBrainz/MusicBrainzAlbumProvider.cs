@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Extensions;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
@@ -313,6 +314,15 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
                 .Select(tag => tag.Name)
                 .Where(name => !string.IsNullOrWhiteSpace(name))
                 .ToArray();
+        }
+
+        // The type, such as "EP", "Live" or "Compilation", so that the albums can be filtered
+        foreach (var type in (releaseGroup?.SecondaryTypes ?? []).Prepend(releaseGroup?.PrimaryType))
+        {
+            if (!string.IsNullOrWhiteSpace(type) && !string.Equals(type, "Album", StringComparison.OrdinalIgnoreCase))
+            {
+                item.AddTag(type);
+            }
         }
 
         if (release?.LabelInfo is not null && release.LabelInfo.Count > 0)

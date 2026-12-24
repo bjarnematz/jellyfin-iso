@@ -100,6 +100,38 @@ internal static class MusicBrainzQueryExtensions
             cancellationToken);
 
     /// <summary>
+    /// Looks up a recording, treating an unknown identifier as missing data rather than an error.
+    /// </summary>
+    /// <param name="query">The MusicBrainz query client.</param>
+    /// <param name="recordingId">The recording identifier.</param>
+    /// <param name="include">The additional data to include in the lookup.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The recording, or <see langword="null"/> if MusicBrainz does not have it.</returns>
+    public static Task<IRecording?> LookupRecordingOrNullAsync(this Query query, Guid recordingId, Include include, ILogger logger, CancellationToken cancellationToken)
+        => NotFoundAsNullAsync(
+            token => query.LookupRecordingAsync(recordingId, include, null, null, token),
+            "recording",
+            recordingId,
+            logger,
+            cancellationToken);
+
+    /// <summary>
+    /// Searches for recordings, retrying when the MusicBrainz server is too busy to answer.
+    /// </summary>
+    /// <param name="query">The MusicBrainz query client.</param>
+    /// <param name="searchQuery">The search query.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The search results.</returns>
+    public static Task<ISearchResults<ISearchResult<IRecording>>> FindRecordingsWithRetryAsync(this Query query, string searchQuery, ILogger logger, CancellationToken cancellationToken)
+        => RetryOnTransientErrorAsync(
+            token => query.FindRecordingsAsync(searchQuery, 50, null, false, token),
+            "recording search",
+            logger,
+            cancellationToken);
+
+    /// <summary>
     /// Searches for artists, retrying when the MusicBrainz server is too busy to answer.
     /// </summary>
     /// <param name="query">The MusicBrainz query client.</param>

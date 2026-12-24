@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ATL;
+using Emby.Naming.Audio;
 using Emby.Naming.AudioBook;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
@@ -313,6 +314,27 @@ namespace MediaBrowser.Providers.MediaInfo
             var trackArist = GetSanitizedStringTag(track.Artist, audio.Path);
             var trackComposer = GetSanitizedStringTag(track.Composer, audio.Path);
             var trackGenre = GetSanitizedStringTag(track.Genre, audio.Path);
+
+            if (audio is not AudioBook)
+            {
+                var pathInfo = MusicPathParser.Parse(audio.Path, audio.GetParents().FirstOrDefault(i => i.IsTopParent)?.Path);
+                audio.IsIdentifiedByPath = MusicPathParser.IsPlaceholder(trackTitle) || string.IsNullOrWhiteSpace(trackArist);
+                if (MusicPathParser.IsPlaceholder(trackTitle))
+                {
+                    trackTitle = pathInfo.Title;
+                }
+
+                if (string.IsNullOrWhiteSpace(trackArist))
+                {
+                    trackArist = pathInfo.Artist;
+                    trackAlbumArtist = string.IsNullOrWhiteSpace(trackAlbumArtist) ? pathInfo.AlbumArtist : trackAlbumArtist;
+                }
+
+                trackAlbum = string.IsNullOrWhiteSpace(trackAlbum) ? pathInfo.Album : trackAlbum;
+                trackYear ??= pathInfo.Year;
+                trackTrackNumber ??= pathInfo.TrackNumber;
+                trackDiscNumber ??= pathInfo.DiscNumber;
+            }
 
             if (audio is AudioBook multiPartBook)
             {

@@ -136,6 +136,15 @@ namespace MediaBrowser.Controller.Entities.Audio
             return base.GetBlockUnratedType();
         }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether the title or the artist come from the name of the file.
+        /// </summary>
+        /// <remarks>
+        /// This is only known after the file has been read, and therefore not saved.
+        /// </remarks>
+        [JsonIgnore]
+        public bool IsIdentifiedByPath { get; set; }
+
         public SongInfo GetLookupInfo()
         {
             var info = GetItemLookupInfo<SongInfo>();
@@ -157,6 +166,7 @@ namespace MediaBrowser.Controller.Entities.Audio
             info.Album = Album;
             info.Artists = Artists;
             info.RunTimeTicks = RunTimeTicks;
+            info.IsIdentifiedByPath = IsIdentifiedByPath;
             info.SeriesName = (this as AudioBook)?.SeriesName;
         }
 

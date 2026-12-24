@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AcoustID</title>
+</head>
+<body>
+    <div id="configPage" data-role="page" class="page type-interior pluginConfigurationPage configPage" data-require="emby-input,emby-button">
+        <div data-role="content">
+            <div class="content-primary">
+                <h1>AcoustID</h1>
+                <p>Identify songs without tags by their sound. The files are not changed. Only a fingerprint of the first two minutes is sent to acoustid.org.</p>
+                <form class="configForm">
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="apiKey" autocomplete="off" label="API key" />
+                        <div class="fieldDescription">Register an application at <a is="emby-linkbutton" class="button-link" href="https://acoustid.org/new-application" target="_blank">acoustid.org</a> to get a free key. Without a key, songs are only identified by their names.</div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var AcoustIdConfigId = "d1c5f5f0-7c43-4c0e-8f5c-0f3f3a1f2b64";
+
+            document.querySelector('.configPage').addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(AcoustIdConfigId).then(function (config) {
+                    document.querySelector('#apiKey').value = config.ApiKey;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            document.querySelector('.configForm').addEventListener('submit', function (e) {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(AcoustIdConfigId).then(function (config) {
+                    config.ApiKey = document.querySelector('#apiKey').value.trim();
+                    ApiClient.updatePluginConfiguration(AcoustIdConfigId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+
+                e.preventDefault();
+                return false;
+            });
+        </script>
+    </div>
+</body>
+</html>

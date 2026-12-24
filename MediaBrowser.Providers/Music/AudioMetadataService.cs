@@ -71,7 +71,7 @@ public class AudioMetadataService : MetadataService<Audio, SongInfo>
         {
             targetItem.Artists = sourceItem.Artists;
         }
-        else
+        else if (!sourceItem.IsIdentifiedByPath)
         {
             targetItem.Artists = targetItem.Artists.Concat(sourceItem.Artists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
