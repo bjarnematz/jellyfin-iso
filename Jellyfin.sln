@@ -107,6 +107,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.MediaCare",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.MediaCare.Tests", "tests\Jellyfin.Plugin.MediaCare.Tests\Jellyfin.Plugin.MediaCare.Tests.csproj", "{1B7C6B55-5D53-4E7F-8D5E-6B8B0D3C1F20}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.SubtitleOcr", "plugins\Jellyfin.Plugin.SubtitleOcr\Jellyfin.Plugin.SubtitleOcr.csproj", "{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SubtitleOcr.Core", "plugins\SubtitleOcr.Core\SubtitleOcr.Core.csproj", "{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SubtitleOcr.Core.Tests", "tests\SubtitleOcr.Core.Tests\SubtitleOcr.Core.Tests.csproj", "{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -285,6 +291,18 @@ Global
 		{1B7C6B55-5D53-4E7F-8D5E-6B8B0D3C1F20}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1B7C6B55-5D53-4E7F-8D5E-6B8B0D3C1F20}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1B7C6B55-5D53-4E7F-8D5E-6B8B0D3C1F20}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -320,6 +338,9 @@ Global
 		{E24A279C-9A37-419A-8F9C-853C11FBE753} = {FBBB5129-006E-4AD7-BAD5-8B7CA1D10ED6}
 		{A4B2D8E1-3C57-4E0B-9B7E-5D1F0C6A2E31} = {5B1F1A60-6C0B-4B57-8E0A-0C7A6D0B7A11}
 		{1B7C6B55-5D53-4E7F-8D5E-6B8B0D3C1F20} = {FBBB5129-006E-4AD7-BAD5-8B7CA1D10ED6}
+		{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70} = {5B1F1A60-6C0B-4B57-8E0A-0C7A6D0B7A11}
+		{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512} = {5B1F1A60-6C0B-4B57-8E0A-0C7A6D0B7A11}
+		{D7E0B1C2-1F3A-4C5D-9E6F-7A8B9C0D1E22} = {FBBB5129-006E-4AD7-BAD5-8B7CA1D10ED6}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {3448830C-EBDC-426C-85CD-7BBB9651A7FE}

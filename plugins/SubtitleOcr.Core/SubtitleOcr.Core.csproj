@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ProjectGuid>{E3F5A8D6-7B19-4C42-A1D8-94C0B6E7F512}</ProjectGuid>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>SubtitleOcr.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Default nOCR database (MIT, from Subtitle Edit; see NOTICE.md) -->
+    <EmbeddedResource Include="Assets/Latin.nocr" LogicalName="SubtitleOcr.Core.Assets.Latin.nocr" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SubtitleOcr.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WeCantSpell.Hunspell" />
+  </ItemGroup>
+
+</Project>

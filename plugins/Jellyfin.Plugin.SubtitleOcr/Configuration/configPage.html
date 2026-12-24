@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <title>Untertitel-Texterkennung</title>
+</head>
+<body>
+<div id="SubtitleOcrConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="SubtitleOcrConfigForm">
+                <p>
+                    Wandelt Bild-Untertitel von DVDs und Blu-rays in Text um. Das geschieht jeden Sonntag um 3 Uhr
+                    oder sofort über „Geplante Aufgaben".
+                </p>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Languages">Sprachen</label>
+                    <input id="Languages" name="Languages" type="text" is="emby-input" />
+                    <div class="fieldDescription">Mit Komma getrennt, zum Beispiel <code>deu, eng, und</code>. <code>und</code> steht für Spuren ohne Sprachangabe.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="TesseractPath">Tesseract-Programm</label>
+                    <input id="TesseractPath" name="TesseractPath" type="text" is="emby-input" />
+                    <div class="fieldDescription">Unter Ubuntu installieren mit <code>sudo apt install tesseract-ocr tesseract-ocr-deu</code>.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="OverwriteExisting" name="OverwriteExisting" type="checkbox" is="emby-checkbox" />
+                        <span>Vorhandene Dateien neu erzeugen</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Betrifft nur Dateien, die dieses Plugin angelegt hat.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SkipLanguagesWithTextSubtitle" name="SkipLanguagesWithTextSubtitle" type="checkbox" is="emby-checkbox" />
+                        <span>Sprachen mit Text-Untertiteln überspringen</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Wandelt eine Bildspur nur um, wenn es in ihrer Sprache noch keine Text-Untertitel gibt.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SkipForcedOnly" name="SkipForcedOnly" type="checkbox" is="emby-checkbox" />
+                        <span>Erzwungene Untertitel überspringen</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Lässt Untertitel weg, die auch bei ausgeschalteten Untertiteln erscheinen, etwa übersetzte Schilder.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="DetectHearingImpaired" name="DetectHearingImpaired" type="checkbox" is="emby-checkbox" />
+                        <span>Untertitel für Hörgeschädigte erkennen</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Kennzeichnet Spuren, deren Text Geräusche beschreibt.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="ForceRescan" name="ForceRescan" type="checkbox" is="emby-checkbox" />
+                        <span>Beim nächsten Lauf alles neu prüfen</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Schaltet sich danach selbst wieder aus.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MaxParallelism">Gleichzeitige Prozesse</label>
+                    <input id="MaxParallelism" name="MaxParallelism" type="number" is="emby-input" min="0" max="64" />
+                    <div class="fieldDescription">0 nutzt die Hälfte der Prozessorkerne.</div>
+                </div>
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                    <span>Speichern</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'b7a9c2e4-5d31-4f8a-9c06-3e2d1a8b4f70';
+            var checkboxes = [
+                'OverwriteExisting',
+                'SkipLanguagesWithTextSubtitle',
+                'SkipForcedOnly',
+                'DetectHearingImpaired',
+                'ForceRescan'
+            ];
+            var page = document.querySelector('#SubtitleOcrConfigPage');
+
+            function get(id) {
+                return page.querySelector('#' + id);
+            }
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) {
+                        get(id).checked = config[id];
+                    });
+                    get('Languages').value = (config.Languages || []).join(', ');
+                    get('TesseractPath').value = config.TesseractPath;
+                    get('MaxParallelism').value = config.MaxParallelism;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            get('SubtitleOcrConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) {
+                        config[id] = get(id).checked;
+                    });
+                    config.Languages = get('Languages').value
+                        .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                    config.TesseractPath = get('TesseractPath').value.trim() || 'tesseract';
+                    config.MaxParallelism = parseInt(get('MaxParallelism').value, 10) || 0;
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(Dashboard.processPluginConfigurationUpdateResult);
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

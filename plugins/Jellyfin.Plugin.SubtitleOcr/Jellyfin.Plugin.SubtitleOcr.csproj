@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ProjectGuid>{C2C1C7A4-8B0B-4D0C-8F0D-2B6C3E4A5F70}</ProjectGuid>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Jellyfin.Plugin.SubtitleOcr</RootNamespace>
+    <Version>1.0.0.0</Version>
+    <!-- The dictionary library has to be in the plugin folder -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <!-- The server brings these assemblies itself -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\MediaBrowser.Controller\MediaBrowser.Controller.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\MediaBrowser.Model\MediaBrowser.Model.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\SubtitleOcr.Core\SubtitleOcr.Core.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration/configPage.html" />
+    <EmbeddedResource Include="Pages/extractions.html" />
+  </ItemGroup>
+
+</Project>
