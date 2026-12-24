@@ -1068,7 +1068,9 @@ public class LibraryController : BaseJellyfinApiController
 
             return string.Equals(name, "TheTVDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(name, "MusicBrainz", StringComparison.OrdinalIgnoreCase);
+                   || string.Equals(name, "MusicBrainz", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "AcoustID", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "Audible (Audnexus)", StringComparison.OrdinalIgnoreCase);
         }
 
         var metadataOptions = _serverConfigurationManager.GetMetadataOptionsForType(type);
@@ -1090,6 +1092,7 @@ public class LibraryController : BaseJellyfinApiController
             return string.Equals(name, "TheTVDB", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "Screen Grabber", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "TheAudioDB", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "Audible (Audnexus)", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(name, "Image Extractor", StringComparison.OrdinalIgnoreCase);
         }
 
