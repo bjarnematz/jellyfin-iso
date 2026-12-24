@@ -95,6 +95,33 @@ public sealed class BaseItemRepositoryPlayedVersionTests : SqliteDbTestFixture
         Assert.Contains(_partiallyPlayedSeries, resumable);
     }
 
+    [Fact]
+    public void IsResumable_WithMinDate_DropsOnlyOldProgress()
+    {
+        var recent = Guid.NewGuid();
+        var old = Guid.NewGuid();
+        var undated = Guid.NewGuid();
+        var today = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+        using (var context = CreateDbContext())
+        {
+            AddStartedMovie(context, recent, today.AddDays(-59));
+            AddStartedMovie(context, old, today.AddDays(-61));
+            AddStartedMovie(context, undated, null);
+            context.SaveChanges();
+        }
+
+        Assert.Equal([recent, undated], GetIds(today.AddDays(-60)));
+        Assert.Equal([recent, old, undated], GetIds(null));
+
+        HashSet<Guid> GetIds(DateTime? minDate)
+            => _repository.GetItemIdsList(new InternalItemsQuery(_user)
+            {
+                IsResumable = true,
+                IncludeItemTypes = [BaseItemKind.Movie],
+                MinResumableDatePlayed = minDate
+            }).ToHashSet();
+    }
+
     private HashSet<Guid> Ids(BaseItemKind kind, bool isPlayed)
         => _repository
             .GetItemList(new InternalItemsQuery(_user)
@@ -216,4 +243,19 @@ public sealed class BaseItemRepositoryPlayedVersionTests : SqliteDbTestFixture
             Item = null!,
             User = null!
         });
+
+    private void AddStartedMovie(JellyfinDbContext context, Guid id, DateTime? lastPlayed)
+    {
+        AddItem(context, id, MovieType, id.ToString("N"));
+        context.UserData.Add(new UserData
+        {
+            ItemId = id,
+            UserId = _user.Id,
+            CustomDataKey = id.ToString("N"),
+            PlaybackPositionTicks = TimeSpan.TicksPerHour,
+            LastPlayedDate = lastPlayed,
+            Item = null!,
+            User = null!
+        });
+    }
 }

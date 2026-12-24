@@ -560,6 +560,13 @@ public sealed partial class BaseItemRepository
             var inProgress = context.UserData
                 .Where(ud => ud.UserId == userId && ud.PlaybackPositionTicks > 0);
 
+            if (filter.MinResumableDatePlayed.HasValue)
+            {
+                // Without a date nobody knows how old the progress is
+                var minDate = filter.MinResumableDatePlayed.Value;
+                inProgress = inProgress.Where(ud => ud.LastPlayedDate == null || ud.LastPlayedDate >= minDate);
+            }
+
             // Series and Seasons are resumable when a descendant is in progress, or when they hold both
             // played and unplayed descendants (partially watched). Alternate versions keep their own
             // progress, so they count towards the in-progress check but not towards the played/unplayed one.

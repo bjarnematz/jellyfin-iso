@@ -189,6 +189,11 @@ namespace MediaBrowser.Controller.Entities
 
         public bool? IsResumable { get; set; }
 
+        /// <summary>
+        /// Gets or sets the date since which an item must have been played to be resumable.
+        /// </summary>
+        public DateTime? MinResumableDatePlayed { get; set; }
+
         public bool? IncludeItemsByName { get; set; }
 
         public MediaType[] MediaTypes { get; set; }

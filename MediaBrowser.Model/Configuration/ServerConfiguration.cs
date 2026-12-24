@@ -145,6 +145,12 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public int MinResumeDurationSeconds { get; set; } = 300;
 
     /// <summary>
+    /// Gets or sets the number of days after which a video that was not continued disappears from the list of resumable items. Its position is kept.
+    /// </summary>
+    /// <value>The days. 0 to disable.</value>
+    public int MaxResumeAgeDays { get; set; } = 60;
+
+    /// <summary>
     /// Gets or sets the minimum minutes of a book that must be played in order for playstate to be updated.
     /// </summary>
     /// <value>The min resume in minutes.</value>
