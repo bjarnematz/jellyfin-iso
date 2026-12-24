@@ -20,11 +20,13 @@ public class DiscExtraFinder : IDiscExtraFinder
     // Logos and notices are shorter
     private static readonly TimeSpan _minExtraLength = TimeSpan.FromSeconds(45);
 
-    // DVDs show their notices in several languages and their logos one after another in a single title
-    private static readonly TimeSpan _minDvdExtraLength = TimeSpan.FromSeconds(60);
+    // DVDs show their notices in several languages and their logos one after another in a single title,
+    // but unlike scenes and trailers, these have no audio language
+    private static readonly TimeSpan _minDvdExtraLength = TimeSpan.FromSeconds(40);
+    private static readonly TimeSpan _minDvdExtraLengthWithoutLanguage = TimeSpan.FromSeconds(60);
 
-    // The length of a single picture
-    private static readonly TimeSpan _copyLengthTolerance = TimeSpan.FromMilliseconds(42);
+    // Copies can lack the black pictures at the end
+    private static readonly TimeSpan _copyLengthTolerance = TimeSpan.FromSeconds(1);
 
     private readonly ILogger<DiscExtraFinder> _logger;
 
@@ -101,10 +103,15 @@ public class DiscExtraFinder : IDiscExtraFinder
         }
 
         return unique
-            .Where(c => c.Duration >= (isDvd ? _minDvdExtraLength : _minExtraLength) && c.Title.Streams.Any(s => s.IsAudio) && !c.IsPlayAll(unique))
+            .Where(c => c.Duration >= GetMinLength(c.Title) && c.Title.Streams.Any(s => s.IsAudio) && !c.IsPlayAll(unique))
             .OrderBy(c => c.Title.Number)
             .Select(c => new DiscExtra(c.Title.Number, c.Duration))
             .ToList();
+
+        TimeSpan GetMinLength(DiscTitle title)
+            => !isDvd ? _minExtraLength
+                : title.Streams.Any(s => s.IsAudio && s.Language is not null) ? _minDvdExtraLength
+                : _minDvdExtraLengthWithoutLanguage;
 
         bool IsMenu(DiscTitleContent content)
             => content.Parts.Where(p => looped.Contains((p.File, p.Start))).Sum(p => p.Duration.TotalSeconds) > content.Duration.TotalSeconds / 2;
@@ -113,5 +120,5 @@ public class DiscExtraFinder : IDiscExtraFinder
     // Some discs store the same trailer twice
     private static bool IsCopy(DiscTitle title, DiscTitle other)
         => (title.Duration - other.Duration).Duration() <= _copyLengthTolerance
-            && Math.Abs(title.Size - other.Size) <= title.Size * 0.02;
+            && Math.Abs(title.Size - other.Size) <= title.Size * 0.005;
 }

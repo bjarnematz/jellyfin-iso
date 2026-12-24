@@ -62,18 +62,43 @@ public class DiscExtraFinderTests
     {
         // Lengths of real discs
         var main = Create(1, 2, ("1", 6000));
-        DiscTitle[] titles = [main, Create(2, 1, ("2", 57)), Create(3, 1, ("3", 49)), Create(4, 1, ("4", 106))];
+        DiscStream[] unknownLanguage = [new DiscStream(0x80, null, null) { IsAudio = true }];
+        DiscTitle[] titles =
+        [
+            main,
+            Create(4, 1, ("4", 43)),
+            Create(6, 1, ("6", 54)),
+            Create(20, 1, ("20", 57)) with { Streams = unknownLanguage },
+            Create(21, 1, ("21", 46)) with { Streams = unknownLanguage },
+            Create(22, 1, ("22", 106)) with { Streams = unknownLanguage }
+        ];
 
-        Assert.Equal([4], Select(titles, main, true));
-        Assert.Equal([2, 3, 4], Select(titles, main));
+        Assert.Equal([4, 6, 22], Select(titles, main, true));
     }
 
     [Fact]
     public void SelectExtras_SameVideoStoredTwice_ReturnsItOnce()
     {
+        // Structure of a real disc
         var main = Create(1, 2, ("1", 6000));
+        var trailer = CreateTrailer(5, 0, (105.64, 70447104), (0.48, 24576));
+        var copy = CreateTrailer(7, 70500352, (105.64, 70447104), (0.48, 24576));
+        var shortCopy = CreateTrailer(8, 70500352, (105.64, 70447104));
+        var other = CreateTrailer(9, 150000000, (106, 68000000));
 
-        Assert.Equal([5, 8], Select([main, Create(5, 1, ("2", 106)), Create(7, 1, ("3", 106)), Create(8, 1, ("4", 107))], main, true));
+        Assert.Equal([5, 9], Select([main, trailer, copy, shortCopy, other], main, true));
+
+        static DiscTitle CreateTrailer(int number, long start, params (double Seconds, long Size)[] cells)
+        {
+            var segments = new List<DiscSegment>();
+            foreach (var (seconds, size) in cells)
+            {
+                segments.Add(new DiscSegment(["VTS_02_1.VOB"], start, size, TimeSpan.FromSeconds(seconds)));
+                start += size;
+            }
+
+            return new DiscTitle(number, segments, [new DiscStream(0x80, null, "deu") { IsAudio = true }], []);
+        }
     }
 
     [Theory]
