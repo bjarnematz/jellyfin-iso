@@ -17,6 +17,7 @@ using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.IO;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Trickplay;
 using MediaBrowser.Model.Configuration;
@@ -406,7 +407,8 @@ public partial class TrickplayManager : ITrickplayManager
                 }
 
                 var mediaPath = mediaSource.Path;
-                if (!File.Exists(mediaPath))
+                var physicalPath = DiscTitlePath.GetPhysicalPath(mediaPath);
+                if (!File.Exists(physicalPath) && !Directory.Exists(physicalPath))
                 {
                     _logger.LogWarning("Media not found at {Path} for item {ItemID}", mediaPath, video.Id);
                     return;
@@ -636,8 +638,8 @@ public partial class TrickplayManager : ITrickplayManager
 
     private bool CanGenerateTrickplay(Video video, int interval)
     {
-        var videoType = video.VideoType;
-        if (videoType == VideoType.Iso || videoType == VideoType.Dvd || videoType == VideoType.BluRay)
+        // Blu-ray images can't be read
+        if (video.VideoType == VideoType.Iso && video.IsoType != IsoType.Dvd)
         {
             return false;
         }

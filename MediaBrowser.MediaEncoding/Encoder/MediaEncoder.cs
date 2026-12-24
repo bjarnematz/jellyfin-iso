@@ -610,6 +610,13 @@ namespace MediaBrowser.MediaEncoding.Encoder
                 if (discTitle is not null)
                 {
                     DiscScript.Apply(discTitle, result);
+
+                    var video = result.Streams?.FirstOrDefault(s => s.CodecType == Probing.CodecType.Video);
+                    if (video?.FieldOrder is not (null or "" or "progressive" or "unknown")
+                        && await IsDiscProgressive(discTitle, primaryPath, cancellationToken).ConfigureAwait(false))
+                    {
+                        video.FieldOrder = "progressive";
+                    }
                 }
 
                 return new ProbeResultNormalizer(_logger, _localization).GetMediaInfo(result, videoType, isAudio, primaryPath, protocol);
@@ -970,8 +977,16 @@ namespace MediaBrowser.MediaEncoding.Encoder
                 throw new InvalidOperationException("EncodingHelper returned empty or invalid filter parameters.");
             }
 
-            // Normalize invalid PTS from containers for non keyframe only mode
-            if (!enableKeyFrameOnlyExtraction)
+            var isDisc = GetDiscScriptPath(inputFile, mediaSource) is not null;
+            if (isDisc)
+            {
+                // The parts of a title may have different formats. Starting the filters again would reset the interval.
+                inputArg = "-reinit_filter 0 " + inputArg;
+            }
+
+            // Normalize invalid PTS from containers for non keyframe only mode.
+            // The script of a disc provides a continuous timeline, even if frames are missing at the cuts.
+            if (!enableKeyFrameOnlyExtraction && !isDisc)
             {
                 var fpsFilterIndex = filterParam.IndexOf("fps=", StringComparison.Ordinal);
                 if (fpsFilterIndex >= 0)
@@ -1312,6 +1327,48 @@ namespace MediaBrowser.MediaEncoding.Encoder
             return title is null
                 ? null
                 : DiscScript.Write(title, path, Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat"));
+        }
+
+        private async Task<bool> IsDiscProgressive(DiscTitle title, string path, CancellationToken cancellationToken)
+        {
+            var scriptPath = DiscScript.Write(title, path, Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat"));
+            var input = $"-threads 1 {EncodingHelper.DiscInputOptions} -i {EncodingUtils.GetInputArgument("file", scriptPath, MediaProtocol.File)}";
+
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    FileName = _ffmpegPath,
+                    Arguments = InterlaceDetector.GetArguments(input, title.Duration),
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    ErrorDialog = false,
+                },
+                EnableRaisingEvents = true
+            };
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMinutes(1));
+            using var processWrapper = new ProcessWrapper(process, this);
+            StartProcess(processWrapper);
+            try
+            {
+                var output = await process.StandardError.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+                var isProgressive = InterlaceDetector.IsProgressive(output);
+                _logger.LogDebug("Video of {Path} is marked as interlaced and is {Result}", path, isProgressive ? "progressive" : "treated as interlaced");
+                return isProgressive;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning("Timeout while checking {Path} for interlacing", path);
+                return false;
+            }
+            finally
+            {
+                StopProcess(processWrapper, 1000);
+            }
         }
 
         private DiscTitle GetDiscTitle(string path, MediaSourceInfo mediaSource)

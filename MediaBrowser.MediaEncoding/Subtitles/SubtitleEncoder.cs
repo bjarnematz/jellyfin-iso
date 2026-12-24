@@ -374,14 +374,12 @@ namespace MediaBrowser.MediaEncoding.Subtitles
             }
 
             var cacheInfo = _fileSystem.GetFileInfo(cachePath);
-            if (cacheInfo.Length == 0)
+            var sourceInfo = string.IsNullOrEmpty(sourcePath)
+                ? null
+                : _fileSystem.GetFileSystemInfo(DiscTitlePath.GetPhysicalPath(sourcePath));
+            if (sourceInfo is not { Exists: true })
             {
-                return false;
-            }
-
-            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
-            {
-                return true;
+                return cacheInfo.Length > 0;
             }
 
             var metaPath = GetCacheMetaPath(cachePath);
@@ -393,7 +391,6 @@ namespace MediaBrowser.MediaEncoding.Subtitles
 
             try
             {
-                var sourceInfo = _fileSystem.GetFileInfo(sourcePath);
                 var expected = FormatCacheMeta(sourceInfo.Length, sourceInfo.LastWriteTimeUtc);
                 var actual = File.ReadAllText(metaPath);
                 return string.Equals(expected, actual, StringComparison.Ordinal);
@@ -413,7 +410,7 @@ namespace MediaBrowser.MediaEncoding.Subtitles
 
             try
             {
-                var sourceInfo = _fileSystem.GetFileInfo(sourcePath);
+                var sourceInfo = _fileSystem.GetFileSystemInfo(DiscTitlePath.GetPhysicalPath(sourcePath));
                 if (!sourceInfo.Exists)
                 {
                     return;
@@ -747,6 +744,14 @@ namespace MediaBrowser.MediaEncoding.Subtitles
             {
                 foreach (var outputPath in outputPaths)
                 {
+                    if (exitCode == 0 && File.Exists(outputPath) && _fileSystem.GetFileInfo(outputPath).Length == 0)
+                    {
+                        // Discs often announce subtitles which are never shown. Keeping the file avoids reading
+                        // the whole disc again on every request.
+                        _logger.LogInformation("Subtitle for {InputPath} to {OutputPath} is empty", inputPath, outputPath);
+                        continue;
+                    }
+
                     if (!File.Exists(outputPath) || _fileSystem.GetFileInfo(outputPath).Length == 0)
                     {
                         _logger.LogError("ffmpeg subtitle extraction failed for {InputPath} to {OutputPath}", inputPath, outputPath);

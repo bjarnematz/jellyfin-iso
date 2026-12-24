@@ -55,7 +55,7 @@ public class TrickplayProvider : ICustomMetadataProvider<Episode>,
     {
         if (item.IsFileProtocol)
         {
-            var file = directoryService.GetFile(item.Path);
+            var file = directoryService.GetFile(DiscTitlePath.GetPhysicalPath(item.Path));
             if (file is not null && item.HasChanged(file.LastWriteTimeUtc))
             {
                 return true;
