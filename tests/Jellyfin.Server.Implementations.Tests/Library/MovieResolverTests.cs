@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Emby.Naming.Common;
 using Emby.Naming.Video;
 using Emby.Server.Implementations.Library.Resolvers.Movies;
+using Emby.Server.Implementations.Library.Resolvers.TV;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Drawing;
@@ -9,6 +10,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.IO;
@@ -22,11 +24,12 @@ public class MovieResolverTests
 {
     private static readonly NamingOptions _namingOptions = new();
     private static readonly VideoListResolver _videoListResolver = new(_namingOptions);
+    private static readonly DiscEpisodeResolver _discEpisodeResolver = new(Mock.Of<IDiscEpisodeFinder>(), Mock.Of<IDirectoryService>(), _namingOptions);
 
     [Fact]
     public void Resolve_GivenLocalAlternateVersion_ResolvesToVideo()
     {
-        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
         var itemResolveArgs = new ItemResolveArgs(
             Mock.Of<IServerApplicationPaths>(),
             null)
@@ -47,7 +50,7 @@ public class MovieResolverTests
         // For a tvshows collection, the multi-version grouping must still produce
         // Episode BaseItems (not generic Video) so downstream metadata fetching
         // and series-aware logic apply.
-        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
 
         var parent = new Folder { Path = "/TV/Show/Season 1" };
         var files = new List<FileSystemMetadata>
@@ -74,7 +77,7 @@ public class MovieResolverTests
     {
         // For a movies collection, the multi-version grouping must produce Movie
         // BaseItems (not generic Video) so downstream movie-specific logic applies.
-        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
 
         var parent = new Folder { Path = "/movies/Inception (2010)" };
         var files = new List<FileSystemMetadata>
@@ -94,7 +97,7 @@ public class MovieResolverTests
     [Fact]
     public void ResolveMultiple_GivenNumberedSampleFiles_IgnoresSamples()
     {
-        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var movieResolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
 
         var parent = new Folder { Path = "/movies/La Chimera (2023)" };
         var files = new List<FileSystemMetadata>
@@ -131,7 +134,7 @@ public class MovieResolverTests
         libraryManager.Setup(m => m.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
         libraryManager.Setup(m => m.IgnoreFile(It.IsAny<FileSystemMetadata>(), It.IsAny<BaseItem>())).Returns(false);
 
-        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
         var args = new ItemResolveArgs(
             Mock.Of<IServerApplicationPaths>(),
             libraryManager.Object)
@@ -169,7 +172,7 @@ public class MovieResolverTests
         libraryManager.Setup(m => m.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
         libraryManager.Setup(m => m.IgnoreFile(It.IsAny<FileSystemMetadata>(), It.IsAny<BaseItem>())).Returns(false);
 
-        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver, _discEpisodeResolver);
         var args = new ItemResolveArgs(
             Mock.Of<IServerApplicationPaths>(),
             libraryManager.Object)

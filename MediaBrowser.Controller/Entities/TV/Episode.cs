@@ -11,6 +11,7 @@ using System.Threading;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Dlna;
 using MediaBrowser.Model.Entities;
@@ -323,6 +324,26 @@ namespace MediaBrowser.Controller.Entities.TV
             id.IndexNumberEnd = IndexNumberEnd;
 
             return id;
+        }
+
+        /// <inheritdoc />
+        internal override ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
+        {
+            var updateType = base.UpdateFromResolvedItem(newItem);
+
+            // The number may only be known once the previous discs were added
+            if (!IndexNumber.HasValue
+                && !IsLocked
+                && newItem is Episode { IndexNumber: not null } newEpisode
+                && DiscTitlePath.IsDiscTitle(Path))
+            {
+                IndexNumber = newEpisode.IndexNumber;
+                IndexNumberEnd = newEpisode.IndexNumberEnd;
+                ParentIndexNumber ??= newEpisode.ParentIndexNumber;
+                updateType |= ItemUpdateType.MetadataImport;
+            }
+
+            return updateType;
         }
 
         public override bool BeforeMetadataRefresh(bool replaceAllMetadata)

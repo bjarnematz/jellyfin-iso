@@ -89,9 +89,14 @@ internal static class BlurayReader
             .First();
     }
 
-    private static bool IsLoop(DiscTitle title)
-        => title.Segments.Select(s => s.Files[0]).Distinct(StringComparer.Ordinal).Count() * 2 <= title.Segments.Count
-            && title.Segments.Count > 1;
+    /// <summary>
+    /// Gets a value indicating whether a playlist repeats its clips, like menus and decoys do.
+    /// </summary>
+    /// <param name="title">The playlist.</param>
+    /// <returns><c>true</c> if the playlist is a loop.</returns>
+    internal static bool IsLoop(DiscTitle title)
+        => title.Segments.Count > 1
+            && title.Segments.Select(s => (s.Files[0], s.Start, s.InPoint)).Distinct().Count() * 2 <= title.Segments.Count;
 
     private static DiscTitle? ReadPlaylist(
         byte[] data,
@@ -197,7 +202,9 @@ internal static class BlurayReader
     private static List<DiscStream> ReadStreams(byte[] data, int table)
     {
         var streams = new List<DiscStream>();
-        var count = GetByte(data, table + 4) + GetByte(data, table + 5) + GetByte(data, table + 6);
+        var videoCount = GetByte(data, table + 4);
+        var audioCount = GetByte(data, table + 5);
+        var count = videoCount + audioCount + GetByte(data, table + 6);
         var position = table + 16;
         for (var i = 0; i < count; i++)
         {
@@ -221,7 +228,10 @@ internal static class BlurayReader
             // Streams of other types come from additional clips, which aren't part of the played file
             if (id != 0)
             {
-                streams.Add(new DiscStream(id, null, languageOffset < 0 ? null : ReadLanguage(data, position + languageOffset)));
+                streams.Add(new DiscStream(id, null, languageOffset < 0 ? null : ReadLanguage(data, position + languageOffset))
+                {
+                    IsAudio = i >= videoCount && i < videoCount + audioCount
+                });
             }
 
             position += 1 + GetByte(data, position);

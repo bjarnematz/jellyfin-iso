@@ -3317,7 +3317,8 @@ namespace Emby.Server.Implementations.Library
             var isFolder = episode.VideoType == VideoType.BluRay || episode.VideoType == VideoType.Dvd;
 
             EpisodeInfo? episodeInfo = null;
-            if (episode.IsFileProtocol)
+            var isDiscTitle = DiscTitlePath.IsDiscTitle(episode.Path);
+            if (episode.IsFileProtocol && !isDiscTitle)
             {
                 episodeInfo = resolver.Resolve(episode.Path, isFolder, null, null, isAbsoluteNaming);
                 // Resolve from parent folder if it's not the Season folder
@@ -3334,12 +3335,16 @@ namespace Emby.Server.Implementations.Library
             }
 
             var changed = false;
-            if (episodeInfo is null)
+            if (episodeInfo is null && !isDiscTitle)
             {
                 return changed;
             }
 
-            if (episodeInfo.IsByDate)
+            if (episodeInfo is null)
+            {
+                // The name belongs to the whole disc, the resolver has already set the number of the title
+            }
+            else if (episodeInfo.IsByDate)
             {
                 if (episode.IndexNumber.HasValue)
                 {

@@ -9,6 +9,11 @@ namespace MediaBrowser.MediaEncoding.Discs;
 internal sealed record DiscStream(int Id, string? Codec, string? Language)
 {
     /// <summary>
+    /// Gets a value indicating whether the stream is an audio track.
+    /// </summary>
+    public bool IsAudio { get; init; }
+
+    /// <summary>
     /// Gets a description of the content, for example for commentary tracks.
     /// </summary>
     public string? Title { get; init; }

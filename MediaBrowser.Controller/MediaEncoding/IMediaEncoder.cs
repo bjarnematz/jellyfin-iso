@@ -261,7 +261,8 @@ namespace MediaBrowser.Controller.MediaEncoding
         string GetInputPathArgument(string path, MediaSourceInfo mediaSource);
 
         /// <summary>
-        /// Gets a script for FFmpeg's concat demuxer which plays the main title of a disc.
+        /// Gets a script for FFmpeg's concat demuxer which plays the main title of a disc,
+        /// or the title selected by a <see cref="Library.DiscTitlePath"/>.
         /// It has to be opened with <see cref="EncodingHelper.DiscInputOptions"/>.
         /// </summary>
         /// <param name="path">The item path.</param>

@@ -22,6 +22,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Extensions;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.MediaEncoding.Discs;
 using MediaBrowser.MediaEncoding.Probing;
@@ -421,7 +422,7 @@ namespace MediaBrowser.MediaEncoding.Encoder
             var extraArgs = GetExtraArguments(request);
 
             var inputArgument = GetInputArgument(request.MediaSource.Path, request.MediaSource);
-            var discTitle = GetMainDiscTitle(request.MediaSource.Path, request.MediaSource);
+            var discTitle = GetDiscTitle(request.MediaSource.Path, request.MediaSource);
             if (discTitle is not null)
             {
                 if (request.MediaSource.VideoType == VideoType.BluRay)
@@ -1307,13 +1308,13 @@ namespace MediaBrowser.MediaEncoding.Encoder
         /// <inheritdoc />
         public string GetDiscScriptPath(string path, MediaSourceInfo mediaSource)
         {
-            var title = GetMainDiscTitle(path, mediaSource);
+            var title = GetDiscTitle(path, mediaSource);
             return title is null
                 ? null
                 : DiscScript.Write(title, path, Path.Join(_configurationManager.CommonApplicationPaths.CachePath, "concat"));
         }
 
-        private DiscTitle GetMainDiscTitle(string path, MediaSourceInfo mediaSource)
+        private DiscTitle GetDiscTitle(string path, MediaSourceInfo mediaSource)
         {
             var isDvd = mediaSource.VideoType == VideoType.Dvd
                 || (mediaSource.VideoType == VideoType.Iso && mediaSource.IsoType == IsoType.Dvd);
@@ -1326,9 +1327,12 @@ namespace MediaBrowser.MediaEncoding.Encoder
 
             try
             {
-                var title = isDvd
-                    ? DvdReader.SelectMainTitle(DvdReader.ReadTitles(path))
-                    : BlurayReader.SelectMainTitle(BlurayReader.ReadTitles(path));
+                var hasNumber = DiscTitlePath.TryParse(path, out var discPath, out var number);
+                discPath ??= path;
+                var titles = isDvd ? DvdReader.ReadTitles(discPath) : BlurayReader.ReadTitles(discPath);
+                var title = hasNumber
+                    ? titles.FirstOrDefault(t => t.Number == number)
+                    : isDvd ? DvdReader.SelectMainTitle(titles) : BlurayReader.SelectMainTitle(titles);
                 if (title is null)
                 {
                     _logger.LogError("No playable title found on disc {Path}", path);

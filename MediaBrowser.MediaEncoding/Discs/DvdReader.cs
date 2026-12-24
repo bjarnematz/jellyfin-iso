@@ -263,6 +263,7 @@ internal static class DvdReader
 
             streams.Add(new DiscStream(id, codec, ReadLanguage(info, attributes + 2))
             {
+                IsAudio = true,
                 Title = GetByte(info, attributes + 5) switch
                 {
                     2 => "Audio description",

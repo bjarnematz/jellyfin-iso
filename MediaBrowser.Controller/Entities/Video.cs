@@ -207,7 +207,7 @@ namespace MediaBrowser.Controller.Entities
                     return System.IO.Path.GetDirectoryName(Path);
                 }
 
-                if (!IsPlaceHolder)
+                if (!IsPlaceHolder && !DiscTitlePath.IsDiscTitle(Path))
                 {
                     if (VideoType == VideoType.BluRay || VideoType == VideoType.Dvd)
                     {
@@ -226,7 +226,7 @@ namespace MediaBrowser.Controller.Entities
             {
                 if (IsFileProtocol)
                 {
-                    if (VideoType == VideoType.BluRay || VideoType == VideoType.Dvd)
+                    if ((VideoType == VideoType.BluRay || VideoType == VideoType.Dvd) && !DiscTitlePath.IsDiscTitle(Path))
                     {
                         return System.IO.Path.GetFileName(Path);
                     }
@@ -443,7 +443,7 @@ namespace MediaBrowser.Controller.Entities
 
         public override bool CanDownload()
         {
-            if (VideoType == VideoType.Dvd || VideoType == VideoType.BluRay)
+            if (VideoType == VideoType.Dvd || VideoType == VideoType.BluRay || DiscTitlePath.IsDiscTitle(Path))
             {
                 return false;
             }
@@ -458,7 +458,8 @@ namespace MediaBrowser.Controller.Entities
 
         public override bool CanDelete()
         {
-            if (IsActiveRecording())
+            // Deleting a title would have to delete the whole disc
+            if (IsActiveRecording() || DiscTitlePath.IsDiscTitle(Path))
             {
                 return false;
             }
@@ -687,6 +688,7 @@ namespace MediaBrowser.Controller.Entities
                     correctVideo.Path = video.Path;
                     correctVideo.Name = video.Name;
                     correctVideo.VideoType = video.VideoType;
+                    correctVideo.IsoType = video.IsoType;
                     correctVideo.ProductionYear = video.ProductionYear;
                     correctVideo.ExtraType = video.ExtraType;
                     video = correctVideo;

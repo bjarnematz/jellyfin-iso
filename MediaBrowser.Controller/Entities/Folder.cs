@@ -554,7 +554,7 @@ namespace MediaBrowser.Controller.Entities
                 {
                     foreach (var item in itemsRemoved)
                     {
-                        if (!item.CanDelete())
+                        if (!item.CanDelete() && !DiscTitlePath.IsDiscTitle(item.Path))
                         {
                             Logger.LogDebug("Item marked as non-removable, skipping: {Path}", item.Path ?? item.Name);
                             continue;

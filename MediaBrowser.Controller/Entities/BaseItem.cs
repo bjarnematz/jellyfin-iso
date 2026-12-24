@@ -1758,7 +1758,7 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
-            var info = FileSystem.GetFileSystemInfo(Path);
+            var info = FileSystem.GetFileSystemInfo(DiscTitlePath.GetPhysicalPath(Path));
 
             return info.Exists && this.HasChanged(info.LastWriteTimeUtc);
         }

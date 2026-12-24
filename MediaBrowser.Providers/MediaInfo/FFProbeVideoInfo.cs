@@ -143,7 +143,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 video.RunTimeTicks = mediaInfo.RunTimeTicks;
                 video.Container = mediaInfo.Container;
                 var videoType = video.VideoType;
-                if (videoType == VideoType.BluRay || videoType == VideoType.Dvd)
+                if (videoType == VideoType.BluRay || videoType == VideoType.Dvd || DiscTitlePath.IsDiscTitle(video.Path))
                 {
                     video.Size = mediaInfo.Size;
                 }

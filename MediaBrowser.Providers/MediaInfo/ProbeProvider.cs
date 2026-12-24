@@ -130,7 +130,7 @@ namespace MediaBrowser.Providers.MediaInfo
 
                 if (!string.IsNullOrWhiteSpace(path) && item.IsFileProtocol)
                 {
-                    var file = directoryService.GetFile(path);
+                    var file = directoryService.GetFile(DiscTitlePath.GetPhysicalPath(path));
                     if (file is not null && item.HasChanged(file.LastWriteTimeUtc))
                     {
                         _logger.LogDebug("Refreshing {ItemPath} due to file system modification.", path);

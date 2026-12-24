@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Emby.Naming.Common;
 using Emby.Naming.Video;
+using Emby.Server.Implementations.Library.Resolvers.TV;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Drawing;
@@ -29,6 +30,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
     {
         private readonly IImageProcessor _imageProcessor;
         private readonly VideoListResolver _videoListResolver;
+        private readonly DiscEpisodeResolver _discEpisodeResolver;
 
         private static readonly CollectionType[] _validCollectionTypes =
         [
@@ -47,11 +49,13 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
         /// <param name="namingOptions">The naming options.</param>
         /// <param name="directoryService">The directory service.</param>
         /// <param name="videoListResolver">The video list resolver.</param>
-        public MovieResolver(IImageProcessor imageProcessor, ILogger<MovieResolver> logger, NamingOptions namingOptions, IDirectoryService directoryService, VideoListResolver videoListResolver)
+        /// <param name="discEpisodeResolver">The disc episode resolver.</param>
+        public MovieResolver(IImageProcessor imageProcessor, ILogger<MovieResolver> logger, NamingOptions namingOptions, IDirectoryService directoryService, VideoListResolver videoListResolver, DiscEpisodeResolver discEpisodeResolver)
             : base(logger, namingOptions, directoryService)
         {
             _imageProcessor = imageProcessor;
             _videoListResolver = videoListResolver;
+            _discEpisodeResolver = discEpisodeResolver;
         }
 
         /// <summary>
@@ -231,7 +235,10 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
 
             if (collectionType == CollectionType.tvshows)
             {
-                return ResolveVideos<Episode>(parent, files, true, collectionType, true);
+                var (episodes, otherFiles) = _discEpisodeResolver.Resolve(parent, files);
+                var result = ResolveVideos<Episode>(parent, otherFiles, true, collectionType, true);
+                result.Items.AddRange(episodes);
+                return result;
             }
 
             return null;

@@ -110,10 +110,11 @@ public class EpisodeMetadataService : MetadataService<Episode, EpisodeInfo>
     /// <inheritdoc />
     protected override void MergeData(MetadataResult<Episode> source, MetadataResult<Episode> target, MetadataField[] lockedFields, bool replaceData, bool mergeMetadataSettings)
     {
-        base.MergeData(source, target, lockedFields, replaceData, mergeMetadataSettings);
-
         var sourceItem = source.Item;
         var targetItem = target.Item;
+        var (number, numberEnd) = (targetItem.IndexNumber, targetItem.IndexNumberEnd);
+
+        base.MergeData(source, target, lockedFields, replaceData, mergeMetadataSettings);
 
         if (replaceData || !targetItem.AirsBeforeSeasonNumber.HasValue)
         {
@@ -133,6 +134,13 @@ public class EpisodeMetadataService : MetadataService<Episode, EpisodeInfo>
         if (replaceData || !targetItem.IndexNumberEnd.HasValue)
         {
             targetItem.IndexNumberEnd = sourceItem.IndexNumberEnd;
+        }
+
+        // The number of a title on a disc can't be read from its path again
+        if (!targetItem.IndexNumber.HasValue && DiscTitlePath.IsDiscTitle(targetItem.Path))
+        {
+            targetItem.IndexNumber = number;
+            targetItem.IndexNumberEnd = numberEnd;
         }
 
         // Episode season numbers can be set from path parsing before local metadata is merged.
