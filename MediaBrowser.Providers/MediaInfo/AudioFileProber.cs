@@ -385,7 +385,13 @@ namespace MediaBrowser.Providers.MediaInfo
                 audio.ParentIndexNumber ??= trackDiscNumber;
             }
 
-            if (track.Date.HasValue)
+            var originalDate = libraryOptions.PreferOriginalReleaseDate && track.OriginalReleaseDate is { Year: > 1 } ? track.OriginalReleaseDate : null;
+            if (originalDate.HasValue)
+            {
+                audio.PremiereDate = originalDate;
+                trackYear = originalDate.Value.Year;
+            }
+            else if (track.Date.HasValue)
             {
                 audio.PremiereDate = track.Date;
             }

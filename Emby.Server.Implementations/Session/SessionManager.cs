@@ -39,6 +39,8 @@ using MediaBrowser.Model.SyncPlay;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Audio = MediaBrowser.Controller.Entities.Audio.Audio;
+using AudioBook = MediaBrowser.Controller.Entities.AudioBook;
 using Episode = MediaBrowser.Controller.Entities.TV.Episode;
 
 namespace Emby.Server.Implementations.Session
@@ -843,6 +845,12 @@ namespace Emby.Server.Implementations.Session
         /// <param name="item">The item.</param>
         private void OnPlaybackStart(User user, BaseItem item)
         {
+            // Songs are counted when playback stops, depending on how much was played.
+            if (item is Audio and not AudioBook)
+            {
+                return;
+            }
+
             var data = _userDataManager.GetUserData(user, item);
 
             data.PlayCount++;
@@ -1188,6 +1196,11 @@ namespace Emby.Server.Implementations.Session
                 if (playedToCompletion || data.PlaybackPositionTicks > 0)
                 {
                     data.LastPlayedDate = DateTime.UtcNow;
+                }
+
+                if (playedToCompletion && item is Audio and not AudioBook)
+                {
+                    data.PlayCount++;
                 }
             }
             else

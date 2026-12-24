@@ -35,6 +35,7 @@ namespace MediaBrowser.Model.Configuration
             SeasonZeroDisplayName = "Specials";
 
             PreferNonstandardArtistsTag = false;
+            PreferOriginalReleaseDate = true;
             UseCustomTagDelimiters = false;
             CustomTagDelimiters = _defaultTagDelimiters;
             DelimiterWhitelist = Array.Empty<string>();
@@ -123,6 +124,12 @@ namespace MediaBrowser.Model.Configuration
 
         [DefaultValue(false)]
         public bool PreferNonstandardArtistsTag { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the original release date tag takes precedence over the date of the edition.
+        /// </summary>
+        [DefaultValue(true)]
+        public bool PreferOriginalReleaseDate { get; set; }
 
         [DefaultValue(false)]
         public bool UseCustomTagDelimiters { get; set; }

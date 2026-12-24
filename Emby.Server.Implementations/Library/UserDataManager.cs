@@ -15,6 +15,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using Microsoft.EntityFrameworkCore;
+using Audio = MediaBrowser.Controller.Entities.Audio.Audio;
 using AudioBook = MediaBrowser.Controller.Entities.AudioBook;
 using Book = MediaBrowser.Controller.Entities.Book;
 
@@ -462,7 +463,7 @@ namespace Emby.Server.Implementations.Library
             var hasRuntime = runtimeTicks > 0;
 
             // If a position has been reported, and if we know the duration
-            if (positionTicks > 0 && hasRuntime && item is not AudioBook && item is not Book)
+            if (positionTicks > 0 && hasRuntime && item is not AudioBook && item is not Book && item is not Audio)
             {
                 var pctIn = decimal.Divide(positionTicks, runtimeTicks) * 100;
 
@@ -504,6 +505,17 @@ namespace Emby.Server.Implementations.Library
                     positionTicks = 0;
                     data.Played = playedToCompletion = true;
                 }
+            }
+            else if (positionTicks > 0 && hasRuntime && item is Audio)
+            {
+                // Songs have no resume point. Anything stopped before the threshold is neither played nor completed.
+                var pctIn = decimal.Divide(positionTicks, runtimeTicks) * 100;
+                if (pctIn > _config.Configuration.MaxAudioResumePct || positionTicks >= (runtimeTicks - TimeSpan.TicksPerSecond))
+                {
+                    data.Played = playedToCompletion = true;
+                }
+
+                positionTicks = 0;
             }
             else if (!hasRuntime)
             {
