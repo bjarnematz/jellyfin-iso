@@ -29,6 +29,7 @@ using Emby.Server.Implementations.Library;
 using Emby.Server.Implementations.Library.Search;
 using Emby.Server.Implementations.Library.SimilarItems;
 using Emby.Server.Implementations.Localization;
+using Emby.Server.Implementations.PlaybackHistory;
 using Emby.Server.Implementations.Playlists;
 using Emby.Server.Implementations.Plugins;
 using Emby.Server.Implementations.QuickConnect;
@@ -524,6 +525,7 @@ namespace Emby.Server.Implementations
 
             serviceCollection.AddSingleton<ListenBrainzLabsClient>();
             serviceCollection.AddSingleton<UncertainMatchStore>();
+            serviceCollection.AddSingleton<PlaybackHistoryStore>();
             serviceCollection.AddSingleton<AudnexusClient>();
             serviceCollection.AddSingleton<AcoustIdClient>();
             serviceCollection.AddSingleton<LrcLibClient>();
