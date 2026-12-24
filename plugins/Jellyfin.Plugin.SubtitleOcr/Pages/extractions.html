@@ -1,22 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Extracted Subtitles</title>
+    <title>Erzeugte Untertitel</title>
 </head>
 <body>
 <div id="SubtitleOcrExtractionsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,paper-icon-button-light">
     <div data-role="content">
         <div class="content-primary">
             <div style="display:flex; align-items:center; gap:0.5em; margin-bottom:1em;">
-                <h2 style="margin:0; flex:1;">Extracted subtitle files</h2>
+                <h2 style="margin:0; flex:1;">Erzeugte Untertitel</h2>
                 <button id="ReprocessAll" is="emby-button" type="button" class="raised button-submit emby-button">
-                    <span>Reprocess all</span>
+                    <span>Alle neu erzeugen</span>
                 </button>
                 <button id="RefreshExtractions" is="emby-button" type="button" class="raised emby-button">
-                    <span>Refresh</span>
+                    <span>Neu laden</span>
                 </button>
                 <button id="ClearExtractions" is="emby-button" type="button" class="raised emby-button">
-                    <span>Clear log</span>
+                    <span>Liste leeren</span>
                 </button>
                 <button id="OpenSettings" is="paper-icon-button-light" type="button" class="paper-icon-button-light" title="Settings">
                     <span class="material-icons settings" aria-hidden="true"></span>
@@ -47,7 +47,7 @@
             function render(records) {
                 var body = page.querySelector('#ExtractionsBody');
                 if (!records || !records.length) {
-                    body.innerHTML = '<p>No subtitle files have been extracted yet.</p>';
+                    body.innerHTML = '<p>Es wurden noch keine Untertitel erzeugt.</p>';
                     return;
                 }
 
@@ -72,17 +72,17 @@
                 body.innerHTML = '<div style="opacity:0.7; margin-bottom:0.5em;">' + records.length + ' file(s).</div>'
                     + '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.9em;">'
                     + '<thead><tr style="text-align:left; border-bottom:1px solid currentColor;">'
-                    + '<th style="padding-right:0.75em;">When</th><th style="padding-right:0.75em;">Item</th>'
-                    + '<th style="padding-right:0.75em;">Lang</th><th style="padding-right:0.75em; text-align:right;">Events</th>'
-                    + '<th style="padding-right:0.75em;">File</th><th></th>'
+                    + '<th style="padding-right:0.75em;">Zeit</th><th style="padding-right:0.75em;">Titel</th>'
+                    + '<th style="padding-right:0.75em;">Sprache</th><th style="padding-right:0.75em; text-align:right;">Einblendungen</th>'
+                    + '<th style="padding-right:0.75em;">Datei</th><th></th>'
                     + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
             }
 
             function load() {
                 var body = page.querySelector('#ExtractionsBody');
-                body.innerHTML = '<p>Loading...</p>';
+                body.innerHTML = '<p>Wird geladen …</p>';
                 ApiClient.getJSON(ApiClient.getUrl('Plugins/SubtitleOcr/Extractions')).then(render, function () {
-                    body.innerHTML = '<p>Failed to load the extraction log.</p>';
+                    body.innerHTML = '<p>Die Liste konnte nicht geladen werden.</p>';
                 });
             }
 
@@ -102,7 +102,7 @@
             function setRunning(running) {
                 var button = page.querySelector('#ReprocessAll');
                 button.disabled = running;
-                button.querySelector('span').innerHTML = running ? 'Reprocessing...' : 'Reprocess all';
+                button.querySelector('span').innerHTML = running ? 'Wird erzeugt …' : 'Alle neu erzeugen';
 
                 // Only one Subtitle OCR run at a time, so a row button would only come back busy.
                 Array.prototype.forEach.call(page.querySelectorAll('.rowReprocess'), function (b) {
@@ -131,10 +131,10 @@
                 }, function (response) {
                     var status = response && response.status;
                     Dashboard.alert(status === 409
-                        ? 'A Subtitle OCR task is running. Try again when it finishes.'
+                        ? 'Die Texterkennung läuft gerade. Versuche es danach noch einmal.'
                         : status === 404
-                            ? 'The source file for this item is gone.'
-                            : 'Reprocessing this item failed. Check the server log.');
+                            ? 'Die Videodatei gibt es nicht mehr.'
+                            : 'Das hat nicht geklappt. Mehr steht im Protokoll des Servers.');
                     setRunning(false);
                     load();
                 });
@@ -163,19 +163,19 @@
             page.querySelector('#ReprocessAll').addEventListener('click', function () {
                 tasks().then(function (t) {
                     if (!t.reprocess) {
-                        Dashboard.alert('The "Reprocess extracted subtitles" task was not found.');
+                        Dashboard.alert('Die geplante Aufgabe wurde nicht gefunden.');
                         return;
                     }
 
                     // Only one Subtitle OCR task runs at a time; starting this one now would exit immediately.
                     if (t.ocr && t.ocr.State === 'Running') {
-                        Dashboard.alert('The OCR task is running. Wait for it to finish, then reprocess.');
+                        Dashboard.alert('Die Texterkennung läuft gerade. Versuche es danach noch einmal.');
                         return;
                     }
 
                     Dashboard.confirm(
-                        'Re-OCR every logged file from its source with the current settings? Each one is replaced, and this can take a long time.',
-                        'Reprocess all',
+                        'Alle Untertitel der Liste mit den aktuellen Einstellungen neu erzeugen? Die Dateien werden ersetzt. Das kann lange dauern.',
+                        'Alle neu erzeugen',
                         function (confirmed) {
                             if (confirmed) {
                                 ApiClient.startScheduledTask(t.reprocess.Id).then(function () {
@@ -194,7 +194,7 @@
 
             page.querySelector('#RefreshExtractions').addEventListener('click', load);
             page.querySelector('#ClearExtractions').addEventListener('click', function () {
-                Dashboard.confirm('Forget every logged file? The subtitle files themselves are not deleted.', 'Clear log', function (confirmed) {
+                Dashboard.confirm('Die Liste leeren? Die Untertitel selbst bleiben erhalten.', 'Liste leeren', function (confirmed) {
                     if (confirmed) {
                         ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Plugins/SubtitleOcr/Extractions') }).then(load);
                     }

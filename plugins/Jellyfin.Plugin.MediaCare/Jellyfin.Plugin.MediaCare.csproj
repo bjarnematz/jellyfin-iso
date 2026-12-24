@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\MediaBrowser.Controller\MediaBrowser.Controller.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\MediaBrowser.Model\MediaBrowser.Model.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\MediaBrowser.Providers\MediaBrowser.Providers.csproj" Private="false" ExcludeAssets="runtime" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

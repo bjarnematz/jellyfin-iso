@@ -15,6 +15,10 @@
                     <div class="fieldDescription">Angefangene Videos verschwinden nach dieser Zeit aus der Liste. Die Wiedergabeposition bleibt erhalten. 0 schaltet das Aufräumen ab.</div>
                 </div>
                 <div class="inputContainer">
+                    <input is="emby-input" type="text" class="txtInboxFolder" label="Eingang für neue Discs" />
+                    <div class="fieldDescription">Ordner auf dem Server, in den du neue Discs hochlädst. Er darf nicht in einer Bibliothek liegen, muss aber auf demselben Laufwerk sein. Jellyfin braucht dort und in der Bibliothek Schreibrechte. Einsortiert wird unter „Neue Discs“.</div>
+                </div>
+                <div class="inputContainer">
                     <input is="emby-input" type="text" maxlength="3" class="txtAudioLanguage" label="Gewünschte Tonsprache" />
                     <div class="fieldDescription">Der Bibliotheks-Check meldet Filme und Folgen ohne diese Sprache. Kürzel mit drei Buchstaben, zum Beispiel deu.</div>
                 </div>
@@ -31,6 +35,7 @@
                 Dashboard.showLoadingMsg();
                 const [config, server] = await Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getServerConfiguration()]);
                 page.querySelector('.chkFuzzySearch').checked = config.EnableFuzzySearch;
+                page.querySelector('.txtInboxFolder').value = config.InboxFolder;
                 page.querySelector('.txtAudioLanguage').value = config.AudioLanguage;
                 page.querySelector('.txtResumeDays').value = server.MaxResumeAgeDays;
                 Dashboard.hideLoadingMsg();
@@ -41,6 +46,7 @@
                 Dashboard.showLoadingMsg();
                 const [config, server] = await Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getServerConfiguration()]);
                 config.EnableFuzzySearch = page.querySelector('.chkFuzzySearch').checked;
+                config.InboxFolder = page.querySelector('.txtInboxFolder').value.trim();
                 config.AudioLanguage = page.querySelector('.txtAudioLanguage').value.trim().toLowerCase() || 'deu';
                 server.MaxResumeAgeDays = parseInt(page.querySelector('.txtResumeDays').value, 10) || 0;
                 await ApiClient.updateServerConfiguration(server);

@@ -49,7 +49,16 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             },
             new PluginPageInfo
             {
+                Name = "Neue Discs",
+                DisplayName = "Neue Discs",
+                EmbeddedResourcePath = typeof(Plugin).Namespace + ".Pages.inboxPage.html",
+                EnableInMainMenu = true,
+                MenuIcon = "inbox"
+            },
+            new PluginPageInfo
+            {
                 Name = "Bibliotheks-Check",
+                DisplayName = "Bibliotheks-Check",
                 EmbeddedResourcePath = typeof(Plugin).Namespace + ".Pages.libraryCheckPage.html",
                 EnableInMainMenu = true,
                 MenuIcon = "fact_check"

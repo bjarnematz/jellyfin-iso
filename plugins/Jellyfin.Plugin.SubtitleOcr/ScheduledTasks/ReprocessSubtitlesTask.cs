@@ -28,11 +28,11 @@ public class ReprocessSubtitlesTask : IScheduledTask
         _logger = logger;
     }
 
-    public string Name => "Reprocess extracted subtitles";
+    public string Name => "Erzeugte Untertitel neu erstellen";
 
-    public string Description => "Re-OCRs previously extracted subtitles from their source files, applying the current corrections, output format, and language detection.";
+    public string Description => "Wandelt alle bereits erzeugten Untertitel mit den aktuellen Einstellungen noch einmal um.";
 
-    public string Category => "Subtitle OCR";
+    public string Category => "Medienpflege";
 
     public string Key => "SubtitleOcrReprocess";
 

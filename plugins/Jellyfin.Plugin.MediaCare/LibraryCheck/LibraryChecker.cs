@@ -88,9 +88,11 @@ public partial class LibraryChecker
             progress.Report(100.0 * (i + 1) / videos.Count);
         }
 
+        // One problem at a time, a broken file may be replaced anyway
+        var broken = problems.SelectMany(p => p.Items).Select(i => i.Id).ToHashSet();
         problems.AddRange(videos
             .OfType<Movie>()
-            .Where(m => !m.HasProviderId(MetadataProvider.Tmdb) && !m.HasProviderId(MetadataProvider.Imdb))
+            .Where(m => !broken.Contains(m.Id) && !m.HasProviderId(MetadataProvider.Tmdb) && !m.HasProviderId(MetadataProvider.Imdb))
             .Concat(series.Where(s => !s.HasProviderId(MetadataProvider.Tmdb) && !s.HasProviderId(MetadataProvider.Imdb) && !s.HasProviderId(MetadataProvider.Tvdb)))
             .Select(i => CreateProblem(LibraryProblemKind.Unidentified, null, [i])));
 

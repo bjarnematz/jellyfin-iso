@@ -39,11 +39,11 @@ public class OcrSubtitlesTask : IScheduledTask
         _logger = logger;
     }
 
-    public string Name => "OCR image-based subtitles";
+    public string Name => "Bild-Untertitel in Text umwandeln";
 
-    public string Description => "Converts embedded image-based subtitle tracks (VobSub, PGS) to SRT files via Tesseract.";
+    public string Description => "Liest die Untertitel von DVDs und Blu-rays und legt sie als Textdateien ab.";
 
-    public string Category => "Subtitle OCR";
+    public string Category => "Medienpflege";
 
     public string Key => "SubtitleOcr";
 

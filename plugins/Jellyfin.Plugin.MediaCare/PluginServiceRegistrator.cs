@@ -1,4 +1,5 @@
 using System.IO;
+using Jellyfin.Plugin.MediaCare.Inbox;
 using Jellyfin.Plugin.MediaCare.LibraryCheck;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
@@ -16,7 +17,12 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<LibraryChecker>();
+        serviceCollection.AddSingleton<InboxScanner>();
+        serviceCollection.AddSingleton<ITitleLookup, TmdbTitleLookup>();
+        serviceCollection.AddSingleton<TitleMatcher>();
+        serviceCollection.AddSingleton<InboxMover>();
         AddStore<LibraryReport>(serviceCollection, "library-check.json");
+        AddStore<MoveHistory>(serviceCollection, "inbox-history.json");
     }
 
     private static void AddStore<T>(IServiceCollection serviceCollection, string fileName)

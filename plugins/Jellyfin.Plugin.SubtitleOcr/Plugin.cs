@@ -45,7 +45,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Name => "Subtitle OCR";
 
     public override string Description =>
-        "Converts image-based subtitles (VobSub, PGS) to SRT files using nOCR.";
+        "Wandelt die Bild-Untertitel von DVDs und Blu-rays in Text um.";
 
     public override Guid Id => Guid.Parse("b7a9c2e4-5d31-4f8a-9c06-3e2d1a8b4f70");
 
@@ -61,13 +61,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             new PluginPageInfo
             {
                 Name = Name,
+                DisplayName = "Untertitel-Texterkennung",
                 EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.configPage.html",
                 EnableInMainMenu = true,
             },
             new PluginPageInfo
             {
                 Name = ExtractionsPageName,
-                DisplayName = "Extracted Subtitles",
+                DisplayName = "Erzeugte Untertitel",
                 EmbeddedResourcePath = $"{GetType().Namespace}.Pages.extractions.html",
                 EnableInMainMenu = true,
             },

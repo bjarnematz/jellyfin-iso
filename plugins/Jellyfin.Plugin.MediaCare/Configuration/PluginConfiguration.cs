@@ -16,4 +16,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the ISO 639-2 code of the language in which every movie and episode should be available.
     /// </summary>
     public string AudioLanguage { get; set; } = "deu";
+
+    /// <summary>
+    /// Gets or sets the path to the folder into which new discs are uploaded.
+    /// </summary>
+    public string InboxFolder { get; set; } = string.Empty;
 }

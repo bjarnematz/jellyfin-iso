@@ -1,0 +1,321 @@
+<div id="mediaCareInboxPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-input,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Neue Discs</h1>
+            <p class="status"></p>
+            <button is="emby-button" type="button" class="raised btnReload"><span>Neu laden</span></button>
+            <div class="discs"></div>
+            <div class="history"></div>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            const page = document.querySelector('#mediaCareInboxPage');
+            const languages = new Intl.DisplayNames(['de'], { type: 'language', fallback: 'code' });
+            let state;
+
+            function create(tag, className, text) {
+                const element = document.createElement(tag);
+                element.className = className || '';
+                element.textContent = text || '';
+                return element;
+            }
+
+            function createButton(text, className, action) {
+                const button = document.createElement('button', 'emby-button');
+                button.type = 'button';
+                button.className = 'emby-button raised ' + className;
+                button.append(create('span', '', text));
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+                    try {
+                        await action();
+                    } catch (error) {
+                        Dashboard.alert(await getMessage(error));
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+                return button;
+            }
+
+            // The label and type are constants. These elements only work when they are created together with their parent.
+            function createInput(label, type, value, width) {
+                const container = create('div', 'inputContainer');
+                container.style.cssText = 'flex: 1 1 ' + width + '; margin: 0;';
+                container.innerHTML = '<input is="emby-input" type="' + type + '" label="' + label + '" />';
+                const input = container.querySelector('input');
+                input.value = value ?? '';
+                return { container, input };
+            }
+
+            function createSelect(label, options, width) {
+                const container = create('div', 'selectContainer');
+                container.style.cssText = 'flex: 1 1 ' + width + '; margin: 0;';
+                container.innerHTML = '<select is="emby-select" label="' + label + '"></select>';
+                const select = container.querySelector('select');
+                setOptions(select, options);
+                return { container, select };
+            }
+
+            function setOptions(select, options) {
+                select.replaceChildren(...options.map(([value, text]) => {
+                    const option = create('option', '', text);
+                    option.value = value;
+                    return option;
+                }));
+            }
+
+            async function getMessage(error) {
+                try {
+                    return (await error.json()).Message || 'Das hat nicht geklappt.';
+                } catch {
+                    console.error(error);
+                    return 'Das hat nicht geklappt. Mehr steht im Protokoll des Servers.';
+                }
+            }
+
+            function formatRunTime(time) {
+                // .NET writes hours:minutes:seconds
+                const [hours, minutes, seconds] = time.split(':').map(parseFloat);
+                return Math.round((hours * 60) + minutes + (seconds / 60)) + ' min';
+            }
+
+            function formatLanguages(codes) {
+                const names = codes.map(c => {
+                    try {
+                        return languages.of(c);
+                    } catch {
+                        return c;
+                    }
+                });
+                return names.length > 6 ? names.slice(0, 6).join(', ') + ' und ' + (names.length - 6) + ' weitere' : names.join(', ') || 'unbekannt';
+            }
+
+            function createDisc(disc) {
+                const card = create('div', 'paperList');
+                card.style.cssText = 'padding: 1em; margin: 1em 0;';
+                const title = create('h3', '', disc.Path.substring(state.Folder.length).replace(/^\//, ''));
+                title.style.cssText = 'margin: 0 0 0.3em; overflow-wrap: anywhere;';
+                card.append(title);
+
+                const size = (disc.Size / 1e9).toFixed(1).replace('.', ',') + ' GB';
+                if (!disc.IsReady) {
+                    card.append(create('div', 'fieldDescription', size + ' · ' + disc.Status));
+                    return card;
+                }
+
+                card.append(create('div', 'fieldDescription', [
+                    disc.IsBluray ? 'Blu-ray' : 'DVD',
+                    size,
+                    disc.EpisodeCount > 1 ? disc.EpisodeCount + ' Folgen' : formatRunTime(disc.RunTime),
+                    'Ton: ' + formatLanguages(disc.AudioLanguages),
+                    'Untertitel: ' + formatLanguages(disc.SubtitleLanguages)
+                ].join(' · ')));
+
+                const names = disc.Names;
+                const find = key => names.map(n => n[key]).find(v => v !== undefined && v !== null);
+                const candidates = create('div', '');
+                candidates.style.cssText = 'display: flex; flex-wrap: wrap; gap: 0.7em; margin: 0.8em 0;';
+                const hint = create('div', 'fieldDescription');
+                const form = create('div', '');
+                form.style.cssText = 'display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-end;';
+                const target = create('div', 'fieldDescription');
+                target.style.overflowWrap = 'anywhere';
+
+                const kind = createSelect('Art', [['movie', 'Film'], ['series', 'Serie']], '7em');
+                kind.select.value = disc.IsSeries ? 'series' : 'movie';
+                const name = createInput('Name', 'text', find('Title'), '16em');
+                const year = createInput('Jahr', 'number', find('Year'), '5em');
+                const season = createInput('Staffel', 'number', find('Season'), '5em');
+                const number = createInput('Disc', 'number', find('Disc'), '5em');
+                const first = createInput('Erste Folge (nur falls eine Disc davor fehlt)', 'number', '', '12em');
+                const folder = createSelect('Bibliothek', [], '14em');
+                [kind, name, year, season, number, first, folder].forEach(f => form.append(f.container));
+
+                let tmdbId;
+                const isSeries = () => kind.select.value === 'series';
+                const toNumber = field => parseInt(field.input.value, 10) || (field.input.value === '0' ? 0 : undefined);
+
+                function getRequest() {
+                    return {
+                        Path: disc.Path,
+                        LibraryFolder: folder.select.value,
+                        IsSeries: isSeries(),
+                        Name: name.input.value.trim(),
+                        Year: toNumber(year),
+                        TmdbId: tmdbId,
+                        Season: isSeries() ? toNumber(season) : undefined,
+                        Disc: isSeries() ? toNumber(number) : undefined,
+                        FirstEpisode: isSeries() ? toNumber(first) : undefined
+                    };
+                }
+
+                function move(preview) {
+                    return ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('MediaCare/Inbox/Move', { preview }),
+                        data: JSON.stringify(getRequest()),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    });
+                }
+
+                async function showTarget() {
+                    if (!name.input.value.trim() || !folder.select.value) {
+                        target.textContent = folder.select.value ? '' : 'Es gibt noch keine passende Bibliothek.';
+                        return;
+                    }
+
+                    try {
+                        target.textContent = 'Ziel: ' + (await move(true)).Path;
+                    } catch (error) {
+                        target.textContent = await getMessage(error);
+                    }
+                }
+
+                function select(candidate, element) {
+                    tmdbId = candidate.TmdbId;
+                    name.input.value = candidate.Name;
+                    year.input.value = candidate.Year ?? '';
+                    [...candidates.children].forEach(c => {
+                        c.style.outline = c === element ? '0.2em solid #00a4dc' : '';
+                    });
+                    return showTarget();
+                }
+
+                function createCandidate(candidate) {
+                    const button = create('button', 'emby-button');
+                    button.type = 'button';
+                    button.style.cssText = 'width: 8.5em; padding: 0.4em; margin: 0; flex-direction: column; align-items: center; background: none; color: inherit; border: 0; cursor: pointer; font: inherit;';
+                    if (candidate.ImageUrl) {
+                        const image = create('img');
+                        image.src = candidate.ImageUrl;
+                        image.alt = '';
+                        image.loading = 'lazy';
+                        image.style.width = '100%';
+                        button.append(image);
+                    }
+
+                    button.append(create('div', '', candidate.Name + (candidate.Year ? ' (' + candidate.Year + ')' : '')));
+                    if (candidate.RunTime) {
+                        button.append(create('div', 'fieldDescription', formatRunTime(candidate.RunTime) + (candidate.IsRunTimeMatch ? ', passt' : ', passt nicht')));
+                    }
+
+                    button.addEventListener('click', () => select(candidate, button));
+                    return button;
+                }
+
+                async function search(isManual) {
+                    tmdbId = undefined;
+                    hint.textContent = 'Suche läuft …';
+                    candidates.replaceChildren();
+                    try {
+                        const query = { path: disc.Path, isSeries: isSeries() };
+                        if (isManual) {
+                            query.name = name.input.value.trim();
+                            if (year.input.value) {
+                                query.year = year.input.value;
+                            }
+                        }
+
+                        const results = await ApiClient.getJSON(ApiClient.getUrl('MediaCare/Inbox/Candidates', query));
+                        const elements = results.map(createCandidate);
+                        candidates.append(...elements);
+                        if (results.length && results[0].IsCertain) {
+                            hint.textContent = 'Erkannt. Bitte kurz prüfen und bestätigen.';
+                            await select(results[0], elements[0]);
+                            return;
+                        }
+
+                        hint.textContent = results.length ? 'Unsicher. Bitte wähle den richtigen Titel aus.' : 'Kein Treffer. Ändere den Namen und suche noch einmal.';
+                    } catch (error) {
+                        hint.textContent = await getMessage(error);
+                    }
+
+                    await showTarget();
+                }
+
+                function showKind() {
+                    [season, number, first].forEach(f => {
+                        f.container.style.display = isSeries() ? '' : 'none';
+                    });
+                    setOptions(folder.select, (isSeries() ? state.SeriesFolders : state.MovieFolders).map(f => [f, f]));
+                }
+
+                kind.select.addEventListener('change', () => {
+                    showKind();
+                    search(true);
+                });
+                name.input.addEventListener('input', () => {
+                    tmdbId = undefined;
+                    [...candidates.children].forEach(c => {
+                        c.style.outline = '';
+                    });
+                });
+                [name, year, season, number, first].forEach(f => f.input.addEventListener('change', showTarget));
+                folder.select.addEventListener('change', showTarget);
+
+                const buttons = create('div', '');
+                buttons.style.marginTop = '0.8em';
+                buttons.append(
+                    createButton('In die Bibliothek verschieben', 'button-submit', async () => {
+                        const result = await move(false);
+                        await load();
+                        page.querySelector('.status').textContent = 'Verschoben nach ' + result.Path + '. Jellyfin liest die Disc in etwa einer Minute ein.';
+                    }),
+                    createButton('Titel suchen', '', () => search(true)));
+
+                card.append(hint, candidates, form, target, buttons);
+                showKind();
+                search(false);
+                return card;
+            }
+
+            function createMove(move) {
+                const row = create('div', 'paperList');
+                row.style.cssText = 'padding: 0.8em 1em; margin: 0.5em 0; overflow-wrap: anywhere;';
+                row.append(
+                    create('div', '', move.Target),
+                    create('div', 'fieldDescription', new Date(move.MovedAt).toLocaleString() + ', vorher ' + move.Source));
+                if (move.UndoneAt) {
+                    row.append(create('div', 'fieldDescription', 'Zurückgenommen am ' + new Date(move.UndoneAt).toLocaleString()));
+                } else {
+                    row.append(createButton('Rückgängig', '', async () => {
+                        await ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('MediaCare/Inbox/Undo/' + move.Id), dataType: 'json' });
+                        await load();
+                    }));
+                }
+
+                return row;
+            }
+
+            async function load() {
+                const status = page.querySelector('.status');
+                const discs = page.querySelector('.discs');
+                const history = page.querySelector('.history');
+                Dashboard.showLoadingMsg();
+                try {
+                    state = await ApiClient.getJSON(ApiClient.getUrl('MediaCare/Inbox'));
+                    status.textContent = state.Discs.length
+                        ? 'Im Eingang ' + state.Folder + ': ' + state.Discs.length + (state.Discs.length === 1 ? ' Disc' : ' Discs')
+                        : 'Der Eingang ' + state.Folder + ' ist leer.';
+                    discs.replaceChildren(...state.Discs.map(createDisc));
+                    history.replaceChildren(...(state.History.length ? [create('h2', 'sectionTitle', 'Zuletzt verschoben')] : []), ...state.History.map(createMove));
+                } catch (error) {
+                    discs.replaceChildren();
+                    history.replaceChildren();
+                    status.textContent = await getMessage(error) + ' ';
+                    const link = create('a', 'button-link', 'Zu den Einstellungen');
+                    link.href = '#/configurationpage?name=Medienpflege';
+                    status.append(link);
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            }
+
+            page.querySelector('.btnReload').addEventListener('click', load);
+            page.addEventListener('pageshow', load);
+        })();
+    </script>
+</div>
