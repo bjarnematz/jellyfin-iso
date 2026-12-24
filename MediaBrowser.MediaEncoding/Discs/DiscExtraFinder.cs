@@ -20,6 +20,12 @@ public class DiscExtraFinder : IDiscExtraFinder
     // Logos and notices are shorter
     private static readonly TimeSpan _minExtraLength = TimeSpan.FromSeconds(45);
 
+    // DVDs show their notices in several languages and their logos one after another in a single title
+    private static readonly TimeSpan _minDvdExtraLength = TimeSpan.FromSeconds(60);
+
+    // The length of a single picture
+    private static readonly TimeSpan _copyLengthTolerance = TimeSpan.FromMilliseconds(42);
+
     private readonly ILogger<DiscExtraFinder> _logger;
 
     /// <summary>
@@ -38,13 +44,14 @@ public class DiscExtraFinder : IDiscExtraFinder
         {
             var titles = DvdReader.ReadTitles(path);
             var main = DvdReader.SelectMainTitle(titles);
-            if (titles.Count == 0)
+            var isDvd = titles.Count > 0;
+            if (!isDvd)
             {
                 titles = BlurayReader.ReadTitles(path);
                 main = BlurayReader.SelectMainTitle(titles);
             }
 
-            var extras = SelectExtras(titles, main);
+            var extras = SelectExtras(titles, main, isDvd);
             _logger.LogDebug("Found {Count} bonus features in {TitleCount} titles of disc {Path}", extras.Count, titles.Count, path);
             return extras;
         }
@@ -60,8 +67,9 @@ public class DiscExtraFinder : IDiscExtraFinder
     /// </summary>
     /// <param name="titles">All titles of the disc.</param>
     /// <param name="mainTitle">The main feature.</param>
+    /// <param name="isDvd">Whether the disc is a DVD.</param>
     /// <returns>The bonus features in the order of the disc.</returns>
-    internal static IReadOnlyList<DiscExtra> SelectExtras(IReadOnlyList<DiscTitle> titles, DiscTitle? mainTitle)
+    internal static IReadOnlyList<DiscExtra> SelectExtras(IReadOnlyList<DiscTitle> titles, DiscTitle? mainTitle, bool isDvd)
     {
         if (mainTitle is null)
         {
@@ -86,14 +94,14 @@ public class DiscExtraFinder : IDiscExtraFinder
             .ThenByDescending(c => c.Title.Streams.Count)
             .ThenBy(c => c.Title.Number))
         {
-            if (!unique.Exists(u => u.IsSameAs(content)))
+            if (!unique.Exists(u => u.IsSameAs(content) || IsCopy(u.Title, content.Title)))
             {
                 unique.Add(content);
             }
         }
 
         return unique
-            .Where(c => c.Duration >= _minExtraLength && c.Title.Streams.Any(s => s.IsAudio) && !c.IsPlayAll(unique))
+            .Where(c => c.Duration >= (isDvd ? _minDvdExtraLength : _minExtraLength) && c.Title.Streams.Any(s => s.IsAudio) && !c.IsPlayAll(unique))
             .OrderBy(c => c.Title.Number)
             .Select(c => new DiscExtra(c.Title.Number, c.Duration))
             .ToList();
@@ -101,4 +109,9 @@ public class DiscExtraFinder : IDiscExtraFinder
         bool IsMenu(DiscTitleContent content)
             => content.Parts.Where(p => looped.Contains((p.File, p.Start))).Sum(p => p.Duration.TotalSeconds) > content.Duration.TotalSeconds / 2;
     }
+
+    // Some discs store the same trailer twice
+    private static bool IsCopy(DiscTitle title, DiscTitle other)
+        => (title.Duration - other.Duration).Duration() <= _copyLengthTolerance
+            && Math.Abs(title.Size - other.Size) <= title.Size * 0.02;
 }

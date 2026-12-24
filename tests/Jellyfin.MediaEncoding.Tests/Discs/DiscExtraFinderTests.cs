@@ -58,11 +58,42 @@ public class DiscExtraFinderTests
     }
 
     [Fact]
-    public void SelectExtras_NoMainTitle_ReturnsNothing()
-        => Assert.Empty(DiscExtraFinder.SelectExtras([Create(1, 1, ("1", 100))], null));
+    public void SelectExtras_NoticesOfDvd_AreNoExtras()
+    {
+        // Lengths of real discs
+        var main = Create(1, 2, ("1", 6000));
+        DiscTitle[] titles = [main, Create(2, 1, ("2", 57)), Create(3, 1, ("3", 49)), Create(4, 1, ("4", 106))];
 
-    private static IEnumerable<int> Select(IReadOnlyList<DiscTitle> titles, DiscTitle main)
-        => DiscExtraFinder.SelectExtras(titles, main).Select(e => e.TitleNumber);
+        Assert.Equal([4], Select(titles, main, true));
+        Assert.Equal([2, 3, 4], Select(titles, main));
+    }
+
+    [Fact]
+    public void SelectExtras_SameVideoStoredTwice_ReturnsItOnce()
+    {
+        var main = Create(1, 2, ("1", 6000));
+
+        Assert.Equal([5, 8], Select([main, Create(5, 1, ("2", 106)), Create(7, 1, ("3", 106)), Create(8, 1, ("4", 107))], main, true));
+    }
+
+    [Theory]
+    [InlineData(7480, 7482, 1)] // Movie with a storyboard version
+    [InlineData(5180, 5184, 1)]
+    [InlineData(5180, 5300, 2)] // Series with long episodes
+    [InlineData(1500, 1500, 2)]
+    public void GetEpisodes_TwoSimilarTitles_RecognizesVersionsOfMovie(int first, int second, int expected)
+    {
+        var main = Create(1, 1, ("1", first));
+
+        Assert.Equal(expected, DiscInspector.GetEpisodes([main, Create(2, 1, ("2", second))], main).Count);
+    }
+
+    [Fact]
+    public void SelectExtras_NoMainTitle_ReturnsNothing()
+        => Assert.Empty(DiscExtraFinder.SelectExtras([Create(1, 1, ("1", 100))], null, false));
+
+    private static IEnumerable<int> Select(IReadOnlyList<DiscTitle> titles, DiscTitle main, bool isDvd = false)
+        => DiscExtraFinder.SelectExtras(titles, main, isDvd).Select(e => e.TitleNumber);
 
     private static DiscTitle Create(int number, int audioTracks, params (string Clip, int Seconds)[] clips)
         => new(
