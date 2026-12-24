@@ -161,6 +161,8 @@ namespace MediaBrowser.Controller.Entities
         [JsonIgnore]
         public bool IsStacked => AdditionalParts.Length > 0;
 
+        private bool IsDisc => VideoType is VideoType.Iso or VideoType.Dvd or VideoType.BluRay && !DiscTitlePath.IsDiscTitle(Path);
+
         [JsonIgnore]
         public override bool HasLocalAlternateVersions => LibraryManager.GetLocalAlternateVersionIds(this).Any();
 
@@ -540,7 +542,10 @@ namespace MediaBrowser.Controller.Entities
             // The extras of a version group are maintained by its primary.
             if (!PrimaryVersionId.HasValue)
             {
-                hasChanges = await base.RefreshedOwnedItems(options, fileSystemChildren, cancellationToken).ConfigureAwait(false);
+                // Files in a mixed folder can't be assigned to a video, but the bonus features on its own disc can
+                hasChanges = IsInMixedFolder && IsDisc && SupportsOwnedItems
+                    ? await RefreshExtras(this, options, [], cancellationToken).ConfigureAwait(false)
+                    : await base.RefreshedOwnedItems(options, fileSystemChildren, cancellationToken).ConfigureAwait(false);
             }
 
             // Clean up LocalAlternateVersions - remove paths that no longer exist

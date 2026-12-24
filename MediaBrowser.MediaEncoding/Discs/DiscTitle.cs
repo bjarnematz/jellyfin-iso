@@ -17,6 +17,11 @@ internal sealed record DiscTitle(
     IReadOnlyList<TimeSpan> Chapters)
 {
     /// <summary>
+    /// Gets a value indicating whether the title stops at its last picture until the viewer does something.
+    /// </summary>
+    public bool HasEndlessStill { get; init; }
+
+    /// <summary>
     /// Gets the run time of the title.
     /// </summary>
     public TimeSpan Duration

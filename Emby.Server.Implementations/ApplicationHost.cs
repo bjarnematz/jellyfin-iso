@@ -566,6 +566,8 @@ namespace Emby.Server.Implementations
             serviceCollection.AddSingleton<IMediaEncoder, MediaBrowser.MediaEncoding.Encoder.MediaEncoder>();
             serviceCollection.AddSingleton<IDiscEpisodeFinder, MediaBrowser.MediaEncoding.Discs.DiscEpisodeFinder>();
             serviceCollection.AddSingleton<DiscEpisodeResolver>();
+            serviceCollection.AddSingleton<IDiscExtraFinder, MediaBrowser.MediaEncoding.Discs.DiscExtraFinder>();
+            serviceCollection.AddSingleton<DiscExtraResolver>();
             serviceCollection.AddSingleton<EncodingHelper>();
             serviceCollection.AddSingleton<IPathManager, PathManager>();
             serviceCollection.AddSingleton<IExternalDataManager, ExternalDataManager>();

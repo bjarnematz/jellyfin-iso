@@ -15,6 +15,8 @@ internal static class BlurayReader
 {
     private const int TicksPerSecond = 45000;
 
+    private const byte EndlessStill = 2;
+
     private static readonly TimeSpan _sameLengthTolerance = TimeSpan.FromSeconds(5);
 
     // Clips usually start and end a few frames apart from what the playlist says
@@ -117,6 +119,7 @@ internal static class BlurayReader
         var starts = new List<(TimeSpan Elapsed, uint InTime)>(itemCount);
         IReadOnlyList<DiscStream> streams = [];
         var elapsed = TimeSpan.Zero;
+        var hasEndlessStill = false;
         var clipTimes = new Dictionary<string, (uint Start, uint End)?>(StringComparer.Ordinal);
 
         for (var i = 0; i < itemCount; i++)
@@ -144,6 +147,7 @@ internal static class BlurayReader
                 OutPoint = clipTime is not null && ToTimeSpan(clipTime.Value.End) - ToTimeSpan(outTime) > _cutTolerance ? ToTimeSpan(outTime) : null
             });
 
+            hasEndlessStill |= GetByte(data, position + 31) == EndlessStill;
             starts.Add((elapsed, inTime));
             elapsed += duration;
 
@@ -166,7 +170,10 @@ internal static class BlurayReader
             return null;
         }
 
-        return new DiscTitle(number, segments, streams, ReadChapters(data, starts, elapsed));
+        return new DiscTitle(number, segments, streams, ReadChapters(data, starts, elapsed))
+        {
+            HasEndlessStill = hasEndlessStill
+        };
     }
 
     private static List<TimeSpan> ReadChapters(byte[] data, List<(TimeSpan Elapsed, uint InTime)> starts, TimeSpan duration)

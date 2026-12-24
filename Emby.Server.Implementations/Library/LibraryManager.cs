@@ -91,6 +91,7 @@ namespace Emby.Server.Implementations.Library
         private readonly DotIgnoreIgnoreRule _dotIgnoreIgnoreRule;
         private readonly IMediaStreamRepository _mediaStreamRepository;
         private readonly Lazy<IExternalDataManager> _externalDataManagerFactory;
+        private readonly DiscExtraResolver _discExtraResolver;
 
         /// <summary>
         /// The _root folder sync lock.
@@ -135,6 +136,7 @@ namespace Emby.Server.Implementations.Library
         /// <param name="localization">The localization manager.</param>
         /// <param name="mediaStreamRepository">The media stream repository.</param>
         /// <param name="externalDataManagerFactory">The external data manager (lazy, to break the DI cycle through ChapterManager).</param>
+        /// <param name="discExtraResolver">The disc extra resolver.</param>
         public LibraryManager(
             IServerApplicationHost appHost,
             ILoggerFactory loggerFactory,
@@ -159,7 +161,8 @@ namespace Emby.Server.Implementations.Library
             DotIgnoreIgnoreRule dotIgnoreIgnoreRule,
             ILocalizationManager localization,
             IMediaStreamRepository mediaStreamRepository,
-            Lazy<IExternalDataManager> externalDataManagerFactory)
+            Lazy<IExternalDataManager> externalDataManagerFactory,
+            DiscExtraResolver discExtraResolver)
         {
             _appHost = appHost;
             _logger = loggerFactory.CreateLogger<LibraryManager>();
@@ -192,6 +195,7 @@ namespace Emby.Server.Implementations.Library
 
             _mediaStreamRepository = mediaStreamRepository;
             _externalDataManagerFactory = externalDataManagerFactory;
+            _discExtraResolver = discExtraResolver;
 
             RecordConfigurationValues(_configurationManager.Configuration);
         }
@@ -3496,6 +3500,18 @@ namespace Emby.Server.Implementations.Library
                 if (extra is not null)
                 {
                     extras.Add(extra);
+                }
+            }
+
+            if (owner is Video disc)
+            {
+                foreach (var extra in _discExtraResolver.Resolve(disc))
+                {
+                    if (ResolverHelper.SetInitialItemValues(extra, null, this, directoryService))
+                    {
+                        // The titles of a disc never change, so a known extra keeps the name the user may have given it
+                        extras.Add(GetItemById(extra.Id) ?? extra);
+                    }
                 }
             }
 

@@ -1662,7 +1662,7 @@ namespace MediaBrowser.Controller.Entities
             return directoryService.GetFileSystemEntries(ContainingFolderPath);
         }
 
-        private async Task<bool> RefreshExtras(BaseItem item, MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
+        private protected async Task<bool> RefreshExtras(BaseItem item, MetadataRefreshOptions options, IReadOnlyList<FileSystemMetadata> fileSystemChildren, CancellationToken cancellationToken)
         {
             // An extra is owned by the version it is named after, so all of them are maintained together.
             var currentExtras = LibraryManager.GetItemList(new InternalItemsQuery()
