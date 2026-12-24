@@ -56,6 +56,10 @@ public class AudioMetadataService : MetadataService<Audio, SongInfo>
     }
 
     /// <inheritdoc />
+    protected override void UpdateLookupInfo(Audio item, SongInfo lookupInfo)
+        => item.UpdateLookupInfo(lookupInfo);
+
+    /// <inheritdoc />
     protected override void MergeData(MetadataResult<Audio> source, MetadataResult<Audio> target, MetadataField[] lockedFields, bool replaceData, bool mergeMetadataSettings)
     {
         base.MergeData(source, target, lockedFields, replaceData, mergeMetadataSettings);

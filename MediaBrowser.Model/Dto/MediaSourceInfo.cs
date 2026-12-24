@@ -122,6 +122,12 @@ namespace MediaBrowser.Model.Dto
         [JsonIgnore]
         public AudioIndexSource DefaultAudioIndexSource { get; set; }
 
+        /// <summary>
+        /// Gets or sets the files of an audiobook which have to be played one after the other. It is empty if there is only one file.
+        /// </summary>
+        [JsonIgnore]
+        public IReadOnlyList<AudioPart> AudioParts { get; set; } = [];
+
         public int? DefaultAudioStreamIndex { get; set; }
 
         public int? DefaultSubtitleStreamIndex { get; set; }

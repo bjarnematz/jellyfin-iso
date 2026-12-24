@@ -65,6 +65,7 @@
 
   <ItemGroup>
     <PackageReference Include="Ignore" />
+    <PackageReference Include="z440.atl.core" />
   </ItemGroup>
 
   <ItemGroup>

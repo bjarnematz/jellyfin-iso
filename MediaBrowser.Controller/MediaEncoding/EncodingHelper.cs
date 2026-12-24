@@ -1276,6 +1276,15 @@ namespace MediaBrowser.Controller.MediaEncoding
                     .Append(concatFilePath)
                     .Append("\" ");
             }
+            else if (state.MediaSource.AudioParts.Count > 1)
+            {
+                arg.Append(' ')
+                    .Append(AudioPartScript.GetInputArguments(
+                        state.MediaSource.AudioParts,
+                        GetSeekPosition(state),
+                        state.TranscodingType == TranscodingJobType.Hls,
+                        _configurationManager.CommonApplicationPaths.CachePath));
+            }
             else
             {
                 arg.Append(" -i ")
@@ -3096,30 +3105,35 @@ namespace MediaBrowser.Controller.MediaEncoding
         public string GetFastSeekCommandLineParameter(EncodingJobInfo state, EncodingOptions options, string segmentContainer)
         {
             var time = state.BaseRequest.StartTimeTicks ?? 0;
-            var maxTime = state.RunTimeTicks ?? 0;
             var seekParam = string.Empty;
 
-            if (time > 0)
+            // Audiobooks with several files are opened at the right position, see AudioPartScript
+            if (time > 0 && state.MediaSource?.AudioParts.Count is not > 1)
             {
                 // For direct streaming/remuxing, HLS segments start at keyframes.
                 // However, ffmpeg will seek to previous keyframe when the exact frame time is the input
                 // Workaround this by adding 0.5s offset to the seeking time to get the exact keyframe on most videos.
                 // This will help subtitle syncing.
                 var isHlsRemuxing = state.IsVideoRequest && state.TranscodingType is TranscodingJobType.Hls && IsCopyCodec(state.OutputVideoCodec);
-                var seekTick = isHlsRemuxing ? time + 5000000L : time;
-
-                // Seeking beyond EOF makes no sense in transcoding. Clamp the seekTick value to
-                // [0, RuntimeTicks - 5.0s], so that the muxer gets packets and avoid error codes.
-                if (maxTime > 0)
-                {
-                    seekTick = Math.Clamp(seekTick, 0, Math.Max(maxTime - 50000000L, 0));
-                }
+                var seekTick = ClampSeekPosition(state, isHlsRemuxing ? time + 5000000L : time);
 
                 seekParam += string.Format(CultureInfo.InvariantCulture, "-ss {0}", _mediaEncoder.GetTimeParameter(seekTick));
             }
 
             return seekParam;
         }
+
+        private static long GetSeekPosition(EncodingJobInfo state)
+            => ClampSeekPosition(state, state.BaseRequest.StartTimeTicks ?? 0);
+
+        /// <summary>
+        /// Seeking beyond EOF makes no sense in transcoding. Clamps the position to
+        /// [0, RuntimeTicks - 5.0s], so that the muxer gets packets and avoid error codes.
+        /// </summary>
+        private static long ClampSeekPosition(EncodingJobInfo state, long position)
+            => state.RunTimeTicks is > 0
+                ? Math.Clamp(position, 0, Math.Max(state.RunTimeTicks.Value - 50000000L, 0))
+                : position;
 
         /// <summary>
         /// Gets the map args.

@@ -100,6 +100,8 @@ using MediaBrowser.Providers.Books.ComicBookInfo;
 using MediaBrowser.Providers.Books.ComicInfo;
 using MediaBrowser.Providers.Lyric;
 using MediaBrowser.Providers.Manager;
+using MediaBrowser.Providers.Matching;
+using MediaBrowser.Providers.Plugins.Audnexus.Api;
 using MediaBrowser.Providers.Plugins.ListenBrainz;
 using MediaBrowser.Providers.Plugins.ListenBrainz.Api;
 using MediaBrowser.Providers.Plugins.Tmdb;
@@ -519,6 +521,8 @@ namespace Emby.Server.Implementations
             serviceCollection.AddSingleton<TmdbSeriesSimilarProvider>();
 
             serviceCollection.AddSingleton<ListenBrainzLabsClient>();
+            serviceCollection.AddSingleton<UncertainMatchStore>();
+            serviceCollection.AddSingleton<AudnexusClient>();
             serviceCollection.AddSingleton<ListenBrainzSimilarArtistProvider>();
 
             // register the generic local metadata provider for comic files
@@ -579,6 +583,8 @@ namespace Emby.Server.Implementations
             serviceCollection.AddSingleton<VideoListResolver>();
 
             serviceCollection.AddSingleton<IMusicManager, MusicManager>();
+
+            serviceCollection.AddSingleton<Library.Resolvers.Audio.AudioBookPartReader>();
 
             serviceCollection.AddSingleton<ILibraryMonitor, LibraryMonitor>();
             serviceCollection.AddSingleton<DotIgnoreIgnoreRule>();

@@ -758,6 +758,15 @@ namespace MediaBrowser.Providers.Manager
             return type == typeof(TItemType);
         }
 
+        /// <summary>
+        /// Updates the data which is used to find the item, after its file has been read.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="lookupInfo">The data to update.</param>
+        protected virtual void UpdateLookupInfo(TItemType item, TIdType lookupInfo)
+        {
+        }
+
         protected virtual async Task<RefreshResult> RefreshWithProviders(
             MetadataResult<TItemType> metadata,
             TIdType id,
@@ -785,6 +794,11 @@ namespace MediaBrowser.Providers.Manager
             if (item.IsLocked)
             {
                 return refreshResult;
+            }
+
+            if (options.SearchResult is null)
+            {
+                UpdateLookupInfo(item, id);
             }
 
             var temp = new MetadataResult<TItemType>

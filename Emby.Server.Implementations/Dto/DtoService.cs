@@ -1625,6 +1625,11 @@ namespace Emby.Server.Implementations.Dto
                 SetMusicVideoProperties(dto, musicVideo);
             }
 
+            if (item is AudioBook audioBook)
+            {
+                dto.SeriesName = audioBook.SeriesName;
+            }
+
             if (item is Book book)
             {
                 SetBookProperties(dto, book);

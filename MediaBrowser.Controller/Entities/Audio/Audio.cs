@@ -139,12 +139,25 @@ namespace MediaBrowser.Controller.Entities.Audio
         public SongInfo GetLookupInfo()
         {
             var info = GetItemLookupInfo<SongInfo>();
+            UpdateLookupInfo(info);
+            return info;
+        }
 
+        /// <summary>
+        /// Updates the data which is used to find the item after it has been read from the file.
+        /// </summary>
+        /// <param name="info">The data to update.</param>
+        public void UpdateLookupInfo(SongInfo info)
+        {
+            info.Name = Name;
+            info.Year = ProductionYear;
+            info.IndexNumber = IndexNumber;
+            info.ParentIndexNumber = ParentIndexNumber;
             info.AlbumArtists = AlbumArtists;
             info.Album = Album;
             info.Artists = Artists;
-
-            return info;
+            info.RunTimeTicks = RunTimeTicks;
+            info.SeriesName = (this as AudioBook)?.SeriesName;
         }
 
         protected override IEnumerable<(BaseItem Item, MediaSourceType MediaSourceType)> GetAllItemsForMediaSources()

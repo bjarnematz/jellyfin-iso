@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Emby.Naming.Audio;
 using Emby.Naming.AudioBook;
 using Emby.Naming.Common;
@@ -22,14 +23,36 @@ namespace Emby.Server.Implementations.Library.Resolvers.Audio
     /// <summary>
     /// Class AudioResolver.
     /// </summary>
-    public class AudioResolver : ItemResolver<MediaBrowser.Controller.Entities.Audio.Audio>, IMultiItemResolver
+    public partial class AudioResolver : ItemResolver<MediaBrowser.Controller.Entities.Audio.Audio>, IMultiItemResolver
     {
-        private readonly NamingOptions _namingOptions;
+        /// <summary>
+        /// A file with this name turns all audio files of a folder into one book.
+        /// </summary>
+        public const string BookMarker = "audiobook.txt";
 
-        public AudioResolver(NamingOptions namingOptions)
+        /// <summary>
+        /// A file with this name turns every audio file of a folder into its own book.
+        /// </summary>
+        public const string EpisodesMarker = "episodes.txt";
+
+        /// <summary>
+        /// Files next to the folders of the discs are sorted behind them.
+        /// </summary>
+        private const int OwnFilesDisc = int.MaxValue;
+
+        private readonly NamingOptions _namingOptions;
+        private readonly IDirectoryService _directoryService;
+        private readonly AudioBookPartReader _partReader;
+
+        public AudioResolver(NamingOptions namingOptions, IDirectoryService directoryService, AudioBookPartReader partReader)
         {
             _namingOptions = namingOptions;
+            _directoryService = directoryService;
+            _partReader = partReader;
         }
+
+        [GeneratedRegex(@"(?<!\p{L})(?:CD|Dis[ck]|Teil|Part|Pt|Kapitel|Chapter|Track)?[\s._\-]*\d*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex PartSuffixRegex();
 
         /// <summary>
         /// Gets the priority.
@@ -63,7 +86,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Audio
         {
             if (collectionType == CollectionType.books)
             {
-                return ResolveMultipleAudio(parent, files, true);
+                return ResolveBooksInFolder(parent, files);
             }
 
             return null;
@@ -89,7 +112,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Audio
                     return null;
                 }
 
-                return FindAudioBook(args, false);
+                return FindAudioBook(args);
             }
 
             if (AudioFileParser.IsAudioFile(args.Path, _namingOptions))
@@ -139,102 +162,126 @@ namespace Emby.Server.Implementations.Library.Resolvers.Audio
             return null;
         }
 
-        private AudioBook FindAudioBook(ItemResolveArgs args, bool parseName)
+        private AudioBook FindAudioBook(ItemResolveArgs args)
         {
-            // TODO: Allow GetMultiDiscMovie in here
-            var result = ResolveMultipleAudio(args.Parent, args.GetActualFileSystemChildren(), parseName);
-
-            if (result is null || result.Items.Count != 1 || result.Items[0] is not AudioBook item)
+            if (args.Parent is AggregateFolder or CollectionFolder)
             {
                 return null;
             }
 
-            // If we were supporting this we'd be checking filesFromOtherItems
-            item.IsInMixedFolder = false;
-            item.Name = Path.GetFileName(item.ContainingFolderPath);
-            return item;
-        }
-
-        private MultiItemResolverResult ResolveMultipleAudio(Folder parent, IEnumerable<FileSystemMetadata> fileSystemEntries, bool parseName)
-        {
-            var files = new List<FileSystemMetadata>();
-            var leftOver = new List<FileSystemMetadata>();
-
-            // Loop through each child file/folder and see if we find a video
-            foreach (var child in fileSystemEntries)
+            var children = args.GetActualFileSystemChildren().ToList();
+            var parts = GetParts(children, OwnFilesDisc);
+            foreach (var folder in children.Where(i => i.IsDirectory))
             {
-                if (child.IsDirectory)
+                var folderParts = GetParts(_directoryService.GetFileSystemEntries(folder.FullName), 0);
+                if (folderParts.Count == 0)
                 {
-                    leftOver.Add(child);
+                    continue;
                 }
-                else
+
+                if (!AudioBookPathParser.TryParseDisc(folder.Name, out _, out var disc))
                 {
-                    files.Add(child);
+                    // The folder contains other books
+                    return null;
                 }
+
+                parts.AddRange(folderParts.Select(i => i with { FolderDisc = disc }));
             }
 
-            var resolver = new AudioBookListResolver(_namingOptions);
-            var resolverResult = resolver.Resolve(files).ToList();
-
-            var result = new MultiItemResolverResult
+            if (parts.Count == 0 || (parts.Count > 1 && HasMarker(children, EpisodesMarker)))
             {
-                ExtraFiles = leftOver,
-                Items = new List<BaseItem>()
+                return null;
+            }
+
+            if (!AudioBookPartGrouper.IsSingleBook(parts) && !HasMarker(children, BookMarker))
+            {
+                return null;
+            }
+
+            return CreateAudioBook(AudioBookPartGrouper.Sort(parts), args.Path, false, GetLibraryPath(args.Parent));
+        }
+
+        private MultiItemResolverResult ResolveBooksInFolder(Folder parent, List<FileSystemMetadata> entries)
+        {
+            var parts = GetParts(entries, OwnFilesDisc);
+            if (parts.Count == 0)
+            {
+                return null;
+            }
+
+            IReadOnlyList<IReadOnlyList<AudioBookPart>> books = HasMarker(entries, EpisodesMarker)
+                ? parts.Select(i => new[] { i }).ToList()
+                : AudioBookPartGrouper.Group(parts);
+
+            var libraryPath = GetLibraryPath(parent);
+            var files = parts.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+            return new MultiItemResolverResult
+            {
+                Items = books.Select(i => (BaseItem)CreateAudioBook(i, null, true, libraryPath)).ToList(),
+                ExtraFiles = entries.Where(i => i.IsDirectory || !files.Contains(i.FullName)).ToList()
             };
+        }
 
-            var isInMixedFolder = resolverResult.Count > 1 || (parent is not null && parent.IsTopParent);
+        private static AudioBook CreateAudioBook(IReadOnlyList<AudioBookPart> parts, string folder, bool isInMixedFolder, string libraryPath)
+        {
+            var info = AudioBookPathParser.ParsePath(folder ?? parts[0].Path, folder is not null, libraryPath);
+            var name = info.Title;
 
-            foreach (var resolvedItem in resolverResult)
+            // A book without its own folder is named after its files, without the number of the part
+            if (folder is null && parts.Count > 1)
             {
-                if (resolvedItem.Files.Count > 1)
-                {
-                    // For now, until we sort out naming for multi-part books
-                    continue;
-                }
-
-                // Until multi-part books are handled letting files stack hides them from browsing in the client
-                if (resolvedItem.Files.Count == 0 || resolvedItem.Extras.Count > 0 || resolvedItem.AlternateVersions.Count > 0)
-                {
-                    continue;
-                }
-
-                var firstMedia = resolvedItem.Files[0];
-
-                var libraryItem = new AudioBook
-                {
-                    Path = firstMedia.Path,
-                    IsInMixedFolder = isInMixedFolder,
-                    ProductionYear = resolvedItem.Year,
-                    Name = parseName ?
-                        resolvedItem.Name :
-                        Path.GetFileNameWithoutExtension(firstMedia.Path),
-                    // AdditionalParts = resolvedItem.Files.Skip(1).Select(i => i.Path).ToArray(),
-                    // LocalAlternateVersions = resolvedItem.AlternateVersions.Select(i => i.Path).ToArray()
-                };
-
-                result.Items.Add(libraryItem);
+                var album = parts[0].Tags.Album;
+                name = string.IsNullOrWhiteSpace(album) ? GetCommonName(parts) ?? name : album.Trim();
             }
 
-            result.ExtraFiles.AddRange(files.Where(i => !ContainsFile(resolverResult, i)));
-
-            return result;
+            return new AudioBook
+            {
+                Path = parts[0].Path,
+                AdditionalParts = parts.Skip(1).Select(i => i.Path).ToArray(),
+                IsInMixedFolder = isInMixedFolder,
+                ProductionYear = info.Year,
+                Name = name
+            };
         }
 
-        private static bool ContainsFile(IEnumerable<AudioBookInfo> result, FileSystemMetadata file)
+        private static string GetCommonName(IReadOnlyList<AudioBookPart> parts)
         {
-            return result.Any(i => ContainsFile(i, file));
+            var names = parts.Select(i => Path.GetFileNameWithoutExtension(i.Path)).ToList();
+            var length = names[0].Length;
+            foreach (var name in names)
+            {
+                length = Math.Min(length, name.AsSpan().CommonPrefixLength(names[0]));
+            }
+
+            var common = PartSuffixRegex().Replace(names[0][..length], string.Empty).Trim(' ', '-', '_', '.', '(', '[', ',');
+            return common.Length == 0 ? null : common;
         }
 
-        private static bool ContainsFile(AudioBookInfo result, FileSystemMetadata file)
+        private List<AudioBookPart> GetParts(IEnumerable<FileSystemMetadata> entries, int disc)
+            => entries
+                .Where(i => !i.IsDirectory && IsPlayableFile(i.FullName))
+                .Select(i => new AudioBookPart(i.FullName, disc, _partReader.Read(i)))
+                .ToList();
+
+        private bool IsPlayableFile(string path)
         {
-            return result.Files.Any(i => ContainsFile(i, file)) ||
-                result.AlternateVersions.Any(i => ContainsFile(i, file)) ||
-                result.Extras.Any(i => ContainsFile(i, file));
+            var extension = Path.GetExtension(path.AsSpan());
+            return AudioFileParser.IsAudioFile(path, _namingOptions)
+                && !extension.Equals(".cue", StringComparison.OrdinalIgnoreCase)
+                && !extension.Equals(".strm", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool ContainsFile(AudioBookFileInfo result, FileSystemMetadata file)
+        private static bool HasMarker(IEnumerable<FileSystemMetadata> entries, string name)
+            => entries.Any(i => !i.IsDirectory && i.Name is not null && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        private static string GetLibraryPath(Folder parent)
         {
-            return string.Equals(result.Path, file.FullName, StringComparison.OrdinalIgnoreCase);
+            if (parent is null)
+            {
+                return null;
+            }
+
+            return parent.IsTopParent ? parent.Path : parent.GetParents().FirstOrDefault(i => i.IsTopParent)?.Path;
         }
     }
 }

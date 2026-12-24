@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Audible (Audnexus)</title>
+</head>
+<body>
+    <div id="configPage" data-role="page" class="page type-interior pluginConfigurationPage configPage" data-require="emby-input,emby-button,emby-select">
+        <div data-role="content">
+            <div class="content-primary">
+                <h1>Audible (Audnexus)</h1>
+                <p>Get metadata and covers for audiobooks. Books are searched in the Audible catalog, the details come from audnex.us.</p>
+                <form class="configForm">
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="region">Store</label>
+                        <select is="emby-select" id="region" class="emby-select-withcolor">
+                            <option value="">Country of the library</option>
+                            <option value="de">Germany</option>
+                            <option value="us">United States</option>
+                            <option value="uk">United Kingdom</option>
+                            <option value="ca">Canada</option>
+                            <option value="au">Australia</option>
+                            <option value="fr">France</option>
+                            <option value="it">Italy</option>
+                            <option value="es">Spain</option>
+                            <option value="in">India</option>
+                            <option value="jp">Japan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var AudnexusConfigId = "6f0e1c3a-52d7-4b69-9a55-3c1f5a0b7e21";
+
+            document.querySelector('.configPage').addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(AudnexusConfigId).then(function (config) {
+                    document.querySelector('#region').value = config.Region;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            document.querySelector('.configForm').addEventListener('submit', function (e) {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(AudnexusConfigId).then(function (config) {
+                    config.Region = document.querySelector('#region').value;
+                    ApiClient.updatePluginConfiguration(AudnexusConfigId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+
+                e.preventDefault();
+                return false;
+            });
+        </script>
+    </div>
+</body>
+</html>

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ATL;
+using Emby.Naming.AudioBook;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Chapters;
@@ -23,6 +25,7 @@ using MediaBrowser.Model.MediaInfo;
 using MediaBrowser.Providers.Books;
 using Microsoft.Extensions.Logging;
 using static Jellyfin.Extensions.StringExtensions;
+using ChapterInfo = MediaBrowser.Model.Entities.ChapterInfo;
 
 namespace MediaBrowser.Providers.MediaInfo
 {
@@ -161,8 +164,84 @@ namespace MediaBrowser.Providers.MediaInfo
 
             if (audio is AudioBook audioBook)
             {
-                SaveAudioBookChapters(audioBook, mediaInfo);
+                if (audioBook.AdditionalParts.Length > 0)
+                {
+                    await FetchAudioBookParts(audioBook, mediaInfo, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    audioBook.PartRunTimeTicks = [];
+                    SaveAudioBookChapters(audioBook, mediaInfo);
+                }
             }
+        }
+
+        /// <summary>
+        /// Adds up the files of an audiobook. Every file becomes a chapter, unless it contains chapters itself.
+        /// </summary>
+        private async Task FetchAudioBookParts(AudioBook audioBook, Model.MediaInfo.MediaInfo firstPart, CancellationToken cancellationToken)
+        {
+            var chapters = new List<ChapterInfo>();
+            var runTimes = new List<long>();
+            var position = 0L;
+            var part = firstPart;
+            foreach (var path in audioBook.AdditionalParts.Prepend(audioBook.Path))
+            {
+                if (runTimes.Count > 0)
+                {
+                    part = await _mediaEncoder.GetMediaInfo(
+                        new MediaInfoRequest
+                        {
+                            MediaType = DlnaProfileType.Audio,
+                            ExtractChapters = true,
+                            MediaSource = new MediaSourceInfo
+                            {
+                                Path = path,
+                                Protocol = MediaProtocol.File
+                            }
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                if (part.Chapters is { Length: > 1 })
+                {
+                    foreach (var chapter in part.Chapters)
+                    {
+                        chapter.StartPositionTicks += position;
+                        chapters.Add(chapter);
+                    }
+                }
+                else
+                {
+                    chapters.Add(new ChapterInfo
+                    {
+                        Name = GetPartTitle(path, part.Name, audioBook.Name, runTimes.Count + 1),
+                        StartPositionTicks = position
+                    });
+                }
+
+                runTimes.Add(part.RunTimeTicks ?? 0);
+                position += part.RunTimeTicks ?? 0;
+            }
+
+            audioBook.PartRunTimeTicks = runTimes.ToArray();
+            audioBook.RunTimeTicks = position;
+            _chapterManager.SaveChapters(audioBook, chapters);
+        }
+
+        private static string GetPartTitle(string path, string? tag, string? bookTitle, int number)
+        {
+            // Many rips have the title of the book in every file
+            if (!string.IsNullOrWhiteSpace(tag) && !string.Equals(tag.Trim(), bookTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                return tag.Trim();
+            }
+
+            var name = Path.GetFileNameWithoutExtension(path);
+            var title = name.TrimStart("0123456789 -_.".ToCharArray());
+            return title.Length > 0 && !string.Equals(title, bookTitle, StringComparison.OrdinalIgnoreCase)
+                ? title
+                : number.ToString(CultureInfo.InvariantCulture);
         }
 
         internal void SaveAudioBookChapters(AudioBook audioBook, Model.MediaInfo.MediaInfo mediaInfo)
@@ -209,6 +288,7 @@ namespace MediaBrowser.Providers.MediaInfo
         {
             var libraryOptions = _libraryManager.GetLibraryOptions(audio);
             Track track = new Track(audio.Path);
+            var bookInfo = audio is AudioBook ? GetAudioBookPathInfo((AudioBook)audio) : null;
 
             if (track.MetadataFormats
                 .All(mf => string.Equals(mf.ShortName, "ID3v1", StringComparison.OrdinalIgnoreCase)))
@@ -222,7 +302,7 @@ namespace MediaBrowser.Providers.MediaInfo
             // To properly handle fallback values, we make a clone of those fields when valid.
             var trackTitle = (string.IsNullOrEmpty(track.Title) ? mediaInfo.Name : track.Title)?.Trim();
             var trackAlbum = (string.IsNullOrEmpty(track.Album) ? mediaInfo.Album : track.Album)?.Trim();
-            var trackYear = track.Year is null or 0 ? mediaInfo.ProductionYear : track.Year;
+            var trackYear = track.Year is null or 0 ? mediaInfo.ProductionYear ?? bookInfo?.Year : track.Year;
             var trackTrackNumber = track.TrackNumber is null or 0 ? mediaInfo.IndexNumber : track.TrackNumber;
             var trackDiscNumber = track.DiscNumber is null or 0 ? mediaInfo.ParentIndexNumber : track.DiscNumber;
 
@@ -233,6 +313,23 @@ namespace MediaBrowser.Providers.MediaInfo
             var trackArist = GetSanitizedStringTag(track.Artist, audio.Path);
             var trackComposer = GetSanitizedStringTag(track.Composer, audio.Path);
             var trackGenre = GetSanitizedStringTag(track.Genre, audio.Path);
+
+            if (audio is AudioBook multiPartBook)
+            {
+                if (multiPartBook.AdditionalParts.Length > 0)
+                {
+                    // The title belongs to the first file, only the album describes the whole book
+                    trackTitle = string.IsNullOrEmpty(trackAlbum)
+                        ? bookInfo!.Title
+                        : AudioBookPathParser.TryParseDisc(trackAlbum, out var albumWithoutDisc, out _) && albumWithoutDisc.Length > 0
+                            ? albumWithoutDisc
+                            : trackAlbum;
+                }
+                else if (string.IsNullOrEmpty(trackTitle))
+                {
+                    trackTitle = bookInfo!.Title;
+                }
+            }
 
             if (audio.SupportsPeople && !audio.LockedFields.Contains(MetadataField.Cast))
             {
@@ -278,6 +375,15 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
 
                 var isAudioBook = audio is AudioBook;
+                if (isAudioBook && albumArtists.Length == 0 && performers.Length == 0 && bookInfo!.Author is not null)
+                {
+                    albumArtists = [bookInfo.Author];
+                }
+
+                if (isAudioBook && string.IsNullOrWhiteSpace(trackComposer))
+                {
+                    trackComposer = bookInfo!.Narrator;
+                }
 
                 if (isAudioBook)
                 {
@@ -406,7 +512,13 @@ namespace MediaBrowser.Providers.MediaInfo
                 audio.Name = trackTitle;
             }
 
-            if (options.ReplaceAllMetadata)
+            if (audio is AudioBook seriesBook)
+            {
+                audio.Album = trackAlbum;
+                audio.ParentIndexNumber = null;
+                FetchAudioBookSeries(seriesBook, track, bookInfo!, options.ReplaceAllMetadata);
+            }
+            else if (options.ReplaceAllMetadata)
             {
                 audio.Album = trackAlbum;
                 audio.IndexNumber = trackTrackNumber;
@@ -610,6 +722,53 @@ namespace MediaBrowser.Providers.MediaInfo
                 && (tryExtractEmbeddedLyrics || options.ReplaceAllMetadata))
             {
                 await _lyricManager.SaveLyricAsync(audio, "lrc", lyrics).ConfigureAwait(false);
+            }
+        }
+
+        private AudioBookPathInfo GetAudioBookPathInfo(AudioBook audioBook)
+        {
+            var libraryPath = audioBook.GetParents().FirstOrDefault(i => i.IsTopParent)?.Path;
+
+            return audioBook.IsInMixedFolder
+                ? AudioBookPathParser.ParsePath(audioBook.Path, false, libraryPath)
+                : AudioBookPathParser.ParsePath(audioBook.ContainingFolderPath, true, libraryPath);
+        }
+
+        private void FetchAudioBookSeries(AudioBook audioBook, Track track, AudioBookPathInfo pathInfo, bool replace)
+        {
+            // Neither the number of a track nor of a disc says anything about the position within the series
+            var seriesName = track.SeriesTitle;
+            var seriesPart = track.SeriesPart;
+            if (string.IsNullOrWhiteSpace(seriesName) && TryGetSanitizedAdditionalFields(track, "SERIES", out var seriesTag))
+            {
+                seriesName = seriesTag;
+                TryGetSanitizedAdditionalFields(track, "SERIES-PART", out seriesPart);
+            }
+
+            int? index = null;
+            if (string.IsNullOrWhiteSpace(seriesName))
+            {
+                seriesName = pathInfo.SeriesName;
+                index = pathInfo.SeriesIndex;
+            }
+            else if (int.TryParse(seriesPart, NumberStyles.None, CultureInfo.InvariantCulture, out var part))
+            {
+                index = part;
+            }
+
+            if (string.IsNullOrWhiteSpace(seriesName))
+            {
+                return;
+            }
+
+            if (replace || string.IsNullOrEmpty(audioBook.SeriesName))
+            {
+                audioBook.SeriesName = seriesName.Trim();
+                audioBook.IndexNumber = index;
+            }
+            else
+            {
+                audioBook.IndexNumber ??= index;
             }
         }
 

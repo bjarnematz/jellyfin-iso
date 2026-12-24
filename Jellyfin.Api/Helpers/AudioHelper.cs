@@ -1,11 +1,14 @@
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Extensions;
+using Jellyfin.Api.Helpers.AudioBooks;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Streaming;
@@ -78,6 +81,23 @@ public class AudioHelper
         if (_httpContextAccessor.HttpContext is null)
         {
             throw new ResourceNotFoundException(nameof(_httpContextAccessor.HttpContext));
+        }
+
+        if (streamingRequest.Static && string.IsNullOrEmpty(streamingRequest.LiveStreamId))
+        {
+            // A static stream is the unchanged file, which doesn't exist for audiobooks with several files
+            var item = _libraryManager.GetItemById<AudioBook>(streamingRequest.Id);
+            if (item?.AdditionalParts.Length > 0)
+            {
+                if (AudioBookFileResult.CanJoin(item.AdditionalParts.Prepend(item.Path)))
+                {
+                    return AudioBookFileResult.Create(item, false)!;
+                }
+
+                streamingRequest.Static = false;
+                streamingRequest.Container = "mp3";
+                streamingRequest.AudioCodec = "mp3";
+            }
         }
 
         bool isHeadRequest = _httpContextAccessor.HttpContext.Request.Method == System.Net.WebRequestMethods.Http.Head;

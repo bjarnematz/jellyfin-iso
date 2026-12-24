@@ -163,6 +163,11 @@ public class ServerConfiguration : BaseApplicationConfiguration
     public int MaxAudioResumePct { get; set; } = 90;
 
     /// <summary>
+    /// Gets or sets a value indicating whether a collection is created for each series of audiobooks.
+    /// </summary>
+    public bool CreateAudioBookSeriesCollections { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the threshold in minutes after a inactive session gets closed automatically.
     /// If set to 0 the check for inactive sessions gets disabled.
     /// </summary>

@@ -39,6 +39,10 @@ public class AudioBookMetadataService : MetadataService<AudioBook, SongInfo>
     }
 
     /// <inheritdoc />
+    protected override void UpdateLookupInfo(AudioBook item, SongInfo lookupInfo)
+        => item.UpdateLookupInfo(lookupInfo);
+
+    /// <inheritdoc />
     protected override void MergeData(
         MetadataResult<AudioBook> source,
         MetadataResult<AudioBook> target,
@@ -54,6 +58,12 @@ public class AudioBookMetadataService : MetadataService<AudioBook, SongInfo>
         if (replaceData || targetItem.Artists.Count == 0)
         {
             targetItem.Artists = sourceItem.Artists;
+        }
+
+        // The series is read from tags and file names first, which other sources don't have to know about
+        if (string.IsNullOrEmpty(targetItem.SeriesName) || (replaceData && !string.IsNullOrEmpty(sourceItem.SeriesName)))
+        {
+            targetItem.SeriesName = sourceItem.SeriesName;
         }
 
         if (replaceData || string.IsNullOrEmpty(targetItem.Album))

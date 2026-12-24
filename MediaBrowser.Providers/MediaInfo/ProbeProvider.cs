@@ -142,6 +142,12 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
+            if (item is AudioBook { HasPartRunTimes: false })
+            {
+                _logger.LogDebug("Refreshing {ItemPath} because the files of the audiobook changed.", item.Path);
+                return true;
+            }
+
             if (IsMissingMediaInfo(item))
             {
                 _logger.LogDebug("Refreshing {ItemPath} because it has no media information.", item.Path);

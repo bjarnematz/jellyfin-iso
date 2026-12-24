@@ -20,5 +20,15 @@ namespace MediaBrowser.Controller.Providers
         public string Album { get; set; }
 
         public IReadOnlyList<string> Artists { get; set; }
+
+        /// <summary>
+        /// Gets or sets the series of an audiobook.
+        /// </summary>
+        public string SeriesName { get; set; }
+
+        /// <summary>
+        /// Gets or sets the duration.
+        /// </summary>
+        public long? RunTimeTicks { get; set; }
     }
 }

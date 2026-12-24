@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Jellyfin.Api.Attributes;
 using Jellyfin.Api.Extensions;
 using Jellyfin.Api.Helpers;
+using Jellyfin.Api.Helpers.AudioBooks;
 using Jellyfin.Api.ModelBinders;
 using Jellyfin.Api.Models.LibraryDtos;
 using Jellyfin.Data.Enums;
@@ -117,6 +118,11 @@ public class LibraryController : BaseJellyfinApiController
         if (item is null)
         {
             return NotFound();
+        }
+
+        if (AudioBookFileResult.Create(item, false) is { } audioBook)
+        {
+            return audioBook;
         }
 
         var filePath = item.Path;
@@ -701,6 +707,11 @@ public class LibraryController : BaseJellyfinApiController
         if (user is not null)
         {
             await LogDownloadAsync(item, user).ConfigureAwait(false);
+        }
+
+        if (AudioBookFileResult.Create(item, true) is { } audioBook)
+        {
+            return audioBook;
         }
 
         // Quotes are valid in linux. They'll possibly cause issues here.

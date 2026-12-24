@@ -1,10 +1,14 @@
+using System;
 using System.Linq;
 using Emby.Naming.Common;
 using Emby.Server.Implementations.Library.Resolvers.Audio;
 using Jellyfin.Data.Enums;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -28,22 +32,32 @@ public class AudioResolverTests
     }
 
     [Theory]
+    [InlineData("02.mp3", "01.mp3")]
+    [InlineData("chapter 02.mp3", "chapter 01.mp3")]
+    [InlineData("part 1.mp3", "part 2.mp3")]
+    [InlineData("chapter 01 part 02.mp3", "chapter 01 part 01.mp3")]
+    [InlineData("Name.mp3", "Another Name.mp3", "audiobook.txt")]
+    public void Resolve_NumberedFiles_OneAudioBook(params string[] children)
+    {
+        var resolved = Assert.IsType<AudioBook>(TestResolveChildren("/parent/book title", children));
+        var expected = children.Where(i => i.EndsWith(".mp3", StringComparison.Ordinal)).Select(i => "/parent/book title/" + i).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(expected, resolved.AdditionalParts.Prepend(resolved.Path));
+    }
+
+    [Theory]
     /* Results that can't be displayed as an audio book. */
     [InlineData] // no contents
     [InlineData("subdirectory/")]
     [InlineData("non-media.txt")]
     /* Names don't indicate parts of a single book. */
     [InlineData("Name.mp3", "Another Name.mp3")]
-    /* Results that are an audio book but not currently navigable as such (multiple chapters and/or parts). */
-    [InlineData("01.mp3", "02.mp3")]
-    [InlineData("chapter 01.mp3", "chapter 02.mp3")]
-    [InlineData("part 1.mp3", "part 2.mp3")]
-    [InlineData("chapter 01 part 01.mp3", "chapter 01 part 02.mp3")]
     /* Mismatched chapters, parts, and named files. */
     [InlineData("chapter 01.mp3", "part 2.mp3")]
     [InlineData("book title.mp3", "chapter name.mp3")] // "book title" resolves as alternate version of book based on directory name
     [InlineData("01 Content.mp3", "01 Credits.mp3")] // resolves as alternate versions of chapter 1
     [InlineData("Chapter Name.mp3", "Part 1.mp3")]
+    [InlineData("01.mp3", "02.mp3", "episodes.txt")]
     public void Resolve_AudiobookDirectory_NoResult(params string[] children)
     {
         var resolved = TestResolveChildren("/parent/book title", children);
@@ -55,10 +69,11 @@ public class AudioResolverTests
         var childrenMetadata = children.Select(name => new FileSystemMetadata
         {
             FullName = parent + "/" + name,
+            Name = name.TrimEnd('/'),
             IsDirectory = name.EndsWith('/')
         }).ToArray();
 
-        var resolver = new AudioResolver(_namingOptions);
+        var resolver = new AudioResolver(_namingOptions, Mock.Of<IDirectoryService>(), new AudioBookPartReader(NullLogger<AudioBookPartReader>.Instance));
         var itemResolveArgs = new ItemResolveArgs(
             null,
             Mock.Of<ILibraryManager>())

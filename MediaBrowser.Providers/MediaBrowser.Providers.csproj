@@ -52,6 +52,8 @@
 
   <!-- AudioDb -->
   <ItemGroup>
+    <None Remove="Plugins\Audnexus\Configuration\config.html" />
+    <EmbeddedResource Include="Plugins\Audnexus\Configuration\config.html" />
     <None Remove="Plugins\AudioDb\Configuration\config.html" />
     <EmbeddedResource Include="Plugins\AudioDb\Configuration\config.html" />
     <None Remove="Plugins\AudioDb\jellyfin-plugin-tadb.svg" />

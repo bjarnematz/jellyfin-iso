@@ -20,6 +20,7 @@ using MediaBrowser.Controller.Sorting;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Globalization;
 using MediaBrowser.Model.IO;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -49,7 +50,7 @@ public class FindExtrasTests
 
         _libraryManager = fixture.Build<Emby.Server.Implementations.Library.LibraryManager>().Do(s => s.AddParts(
                 fixture.Create<IEnumerable<IResolverIgnoreRule>>(),
-                [new AudioResolver(fixture.Create<NamingOptions>())],
+                [new AudioResolver(fixture.Create<NamingOptions>(), Mock.Of<IDirectoryService>(), new AudioBookPartReader(NullLogger<AudioBookPartReader>.Instance))],
                 fixture.Create<IEnumerable<IIntroProvider>>(),
                 fixture.Create<IEnumerable<IBaseItemComparer>>(),
                 fixture.Create<IEnumerable<ILibraryPostScanTask>>()))
