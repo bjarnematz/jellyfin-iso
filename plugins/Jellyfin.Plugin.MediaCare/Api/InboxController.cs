@@ -167,6 +167,7 @@ public class InboxController : ControllerBase
         => Run(() =>
         {
             var record = _mover.Undo(id);
+            RemoveFromEmptyLibrary(record);
             _libraryMonitor.ReportFileSystemChanged(record.Target);
             return new MoveResult(record.Source);
         });
@@ -174,6 +175,25 @@ public class InboxController : ControllerBase
     private static bool IsInside(string path, string folder)
         => (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar)
             .StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+    // The server never removes the last items of a library folder, because an empty folder could be a missing drive
+    private void RemoveFromEmptyLibrary(MoveRecord record)
+    {
+        var libraryFolder = _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations).FirstOrDefault(l => IsInside(record.Target, l));
+        if (libraryFolder is null || !Directory.Exists(libraryFolder) || Directory.EnumerateFileSystemEntries(libraryFolder).Any())
+        {
+            return;
+        }
+
+        // The outermost folder first, a series takes its seasons and episodes along
+        foreach (var path in record.CreatedFolders.Reverse().Append(record.Target))
+        {
+            if (!Path.Exists(path) && _libraryManager.FindByPath(path, null) is { } item)
+            {
+                _libraryManager.DeleteItem(item, new DeleteOptions { DeleteFileLocation = false }, true);
+            }
+        }
+    }
 
     private string GetInboxFolder()
     {

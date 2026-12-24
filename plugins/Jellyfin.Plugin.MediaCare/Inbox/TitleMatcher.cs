@@ -16,6 +16,8 @@ public class TitleMatcher
     private const double PalSpeed = 24.0 / 25;
     private const double RunTimeTolerance = 0.025;
 
+    private const int MinWordCount = 2;
+
     private static readonly TimeSpan _minRunTimeTolerance = TimeSpan.FromMinutes(2);
 
     private readonly ITitleLookup _lookup;
@@ -71,6 +73,14 @@ public class TitleMatcher
             }
         }
 
+        if (candidates.Count == 0)
+        {
+            foreach (var result in await FindByStartAsync(names, isSeries, cancellationToken).ConfigureAwait(false))
+            {
+                candidates.TryAdd(result.TmdbId, (result with { IsRunTimeMatch = !isSeries && IsRunTimeMatch(result.RunTime, runTime) }, false, 0));
+            }
+        }
+
         // The search returns the most popular titles first, the sort keeps this order
         var sorted = candidates.Values.OrderByDescending(c => c.Score).ToList();
         if (sorted.Count == 0)
@@ -81,6 +91,25 @@ public class TitleMatcher
         // Remakes and sequels: only one title can be the right one
         var isUnique = sorted.Count == 1 || sorted[0].Score > sorted[1].Score;
         return sorted.Select((c, i) => c.Candidate with { IsCertain = i == 0 && isUnique && c.Candidate.IsCertain }).ToList();
+    }
+
+    // Boxes often add something to the title, like "Classic Collection 1". Such a result is never certain.
+    private async Task<IReadOnlyList<TitleCandidate>> FindByStartAsync(IReadOnlyList<DiscName> names, bool isSeries, CancellationToken cancellationToken)
+    {
+        foreach (var name in names)
+        {
+            var words = name.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            for (var count = words.Length - 1; count >= MinWordCount; count--)
+            {
+                var results = await _lookup.SearchAsync(string.Join(' ', words.Take(count)), null, isSeries, cancellationToken).ConfigureAwait(false);
+                if (results.Count > 0)
+                {
+                    return results;
+                }
+            }
+        }
+
+        return [];
     }
 
     private static bool IsRunTimeMatch(TimeSpan? expected, TimeSpan actual)

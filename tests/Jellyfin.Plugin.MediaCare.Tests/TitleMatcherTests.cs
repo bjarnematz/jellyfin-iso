@@ -60,6 +60,16 @@ public class TitleMatcherTests
         Assert.False(Assert.Single(result).IsCertain);
     }
 
+    [Fact]
+    public async Task FindAsync_NameWithAddition_SearchesForStartOfName()
+    {
+        Setup("Tom und Jerry", null, new TitleCandidate(6, "Tom und Jerry", null, 1940, null, null));
+
+        var result = await FindAsync(8, true, new DiscName("Tom und Jerry Classic Collection 1", null, null, null));
+
+        Assert.False(Assert.Single(result).IsCertain);
+    }
+
     private static TitleCandidate CreateMovie(int id, string name, int year, int minutes)
         => new(id, name, null, year, TimeSpan.FromMinutes(minutes), null);
 
