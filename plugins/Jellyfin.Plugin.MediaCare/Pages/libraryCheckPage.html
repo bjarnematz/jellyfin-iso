@@ -1,0 +1,144 @@
+<div id="mediaCareLibraryCheckPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Bibliotheks-Check</h1>
+            <p class="summary"></p>
+            <button is="emby-button" type="button" class="raised button-submit btnCheck"><span>Jetzt prüfen</span></button>
+            <label class="checkboxContainer" style="margin-top: 1em;">
+                <input is="emby-checkbox" type="checkbox" class="chkHidden" />
+                <span>Ausgeblendete zeigen</span>
+            </label>
+            <div class="problems"></div>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            const taskKey = 'MediaCareLibraryCheck';
+            const kinds = {
+                Unreadable: ['Nicht abspielbar', 'Die Datei oder Disc fehlt oder lässt sich nicht lesen.'],
+                Incomplete: ['Unvollständig', 'Ein Teil der Disc fehlt, vermutlich wurde das Hochladen abgebrochen.'],
+                Unidentified: ['Nicht erkannt', 'Für diese Titel gibt es keinen Treffer in den Filmdatenbanken. In der Detailansicht hilft „Identifizieren“.'],
+                EpisodeWithoutNumber: ['Folgen ohne Nummer', 'Ohne Nummer fehlen Titel und Beschreibung. Bei Discs muss die Staffel mit der ersten Disc beginnen.'],
+                LanguageMissing: ['Keine deutsche Tonspur', 'Spuren ohne Sprachangabe zählen nicht als fehlend.'],
+                Duplicate: ['Mehrfach vorhanden', 'Beim Zusammenlegen wird nichts gelöscht. Der Film erscheint dann einmal und du wählst die Version beim Abspielen. Rückgängig geht es im Menü des Films mit „Versionen aufteilen“.']
+            };
+            const page = document.querySelector('#mediaCareLibraryCheckPage');
+            const url = ApiClient.getUrl('MediaCare/LibraryCheck');
+            let timer;
+
+            function create(tag, className, text) {
+                const element = document.createElement(tag);
+                element.className = className;
+                element.textContent = text || '';
+                return element;
+            }
+
+            function createButton(text, action) {
+                const button = document.createElement('button', 'emby-button');
+                button.type = 'button';
+                button.className = 'raised emby-button';
+                button.append(create('span', '', text));
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+                    try {
+                        await action();
+                    } catch (error) {
+                        console.error(error);
+                        button.disabled = false;
+                        Dashboard.alert('Das hat nicht geklappt. Mehr steht im Protokoll des Servers.');
+                    }
+                });
+                return button;
+            }
+
+            function createProblem(problem, isHidden) {
+                const row = create('div', 'paperList');
+                row.style.cssText = 'padding: 0.8em 1em; margin: 0.5em 0;';
+                row.append(create('div', 'listItemBodyText', problem.Name + (problem.Details ? ': ' + problem.Details : '')));
+
+                const paths = new Set();
+                problem.Items.forEach(item => {
+                    // Episodes of a disc share its path
+                    if (paths.has(item.Path)) {
+                        return;
+                    }
+
+                    paths.add(item.Path);
+                    const link = create('a', 'listItemBodyText secondary button-link', item.Path || item.Name);
+                    link.href = '#/details?id=' + item.Id;
+                    link.style.cssText = 'display: block; overflow-wrap: anywhere;';
+                    row.append(link);
+                });
+
+                const buttons = create('div', '');
+                buttons.style.marginTop = '0.5em';
+                if (problem.Kind === 'Duplicate') {
+                    buttons.append(createButton('Zusammenlegen', async () => {
+                        await ApiClient.ajax({
+                            type: 'POST',
+                            url: ApiClient.getUrl('Videos/MergeVersions', { ids: problem.Items.map(i => i.Id).join(',') })
+                        });
+                        row.remove();
+                    }));
+                }
+
+                buttons.append(createButton(isHidden ? 'Wieder anzeigen' : 'Ausblenden', async () => {
+                    await ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('MediaCare/LibraryCheck/Hidden', { key: problem.Key, hidden: !isHidden }) });
+                    await load();
+                }));
+                row.append(buttons);
+                return row;
+            }
+
+            async function load() {
+                const report = await ApiClient.getJSON(url);
+                const hidden = new Set(report.HiddenKeys);
+                const showHidden = page.querySelector('.chkHidden').checked;
+                const problems = report.Problems.filter(p => showHidden || !hidden.has(p.Key));
+
+                page.querySelector('.summary').textContent = report.CheckedAt
+                    ? 'Zuletzt geprüft: ' + new Date(report.CheckedAt).toLocaleString() + ', ' + report.CheckedItems + ' Filme und Folgen. '
+                        + (problems.length ? 'Auffällig: ' + problems.length : 'Alles in Ordnung.')
+                    : 'Noch nicht geprüft.';
+
+                const list = page.querySelector('.problems');
+                list.replaceChildren();
+                Object.keys(kinds).forEach(kind => {
+                    const group = problems.filter(p => p.Kind === kind);
+                    if (group.length) {
+                        list.append(
+                            create('h2', 'sectionTitle', kinds[kind][0] + ' (' + group.length + ')'),
+                            create('p', 'fieldDescription', kinds[kind][1]),
+                            ...group.map(p => createProblem(p, hidden.has(p.Key))));
+                    }
+                });
+            }
+
+            async function getTask() {
+                return (await ApiClient.getScheduledTasks()).find(t => t.Key === taskKey);
+            }
+
+            async function watch() {
+                clearTimeout(timer);
+                const task = await getTask();
+                const isRunning = task.State !== 'Idle';
+                const button = page.querySelector('.btnCheck');
+                button.disabled = isRunning;
+                button.firstElementChild.textContent = isRunning ? 'Prüfung läuft … ' + Math.round(task.CurrentProgressPercentage || 0) + ' %' : 'Jetzt prüfen';
+                if (isRunning) {
+                    timer = setTimeout(watch, 1000);
+                } else {
+                    await load();
+                }
+            }
+
+            page.querySelector('.btnCheck').addEventListener('click', async () => {
+                await ApiClient.startScheduledTask((await getTask()).Id);
+                await watch();
+            });
+            page.querySelector('.chkHidden').addEventListener('change', load);
+            page.addEventListener('pageshow', watch);
+            page.addEventListener('pagehide', () => clearTimeout(timer));
+        })();
+    </script>
+</div>

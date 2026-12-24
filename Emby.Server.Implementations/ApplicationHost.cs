@@ -564,6 +564,7 @@ namespace Emby.Server.Implementations
             serviceCollection.AddSingleton<IItemTypeLookup, ItemTypeLookup>();
 
             serviceCollection.AddSingleton<IMediaEncoder, MediaBrowser.MediaEncoding.Encoder.MediaEncoder>();
+            serviceCollection.AddSingleton<IDiscInspector, MediaBrowser.MediaEncoding.Discs.DiscInspector>();
             serviceCollection.AddSingleton<IDiscEpisodeFinder, MediaBrowser.MediaEncoding.Discs.DiscEpisodeFinder>();
             serviceCollection.AddSingleton<DiscEpisodeResolver>();
             serviceCollection.AddSingleton<IDiscExtraFinder, MediaBrowser.MediaEncoding.Discs.DiscExtraFinder>();

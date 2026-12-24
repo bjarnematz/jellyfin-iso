@@ -46,6 +46,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             {
                 Name = Name,
                 EmbeddedResourcePath = typeof(Plugin).Namespace + ".Configuration.configPage.html"
+            },
+            new PluginPageInfo
+            {
+                Name = "Bibliotheks-Check",
+                EmbeddedResourcePath = typeof(Plugin).Namespace + ".Pages.libraryCheckPage.html",
+                EnableInMainMenu = true,
+                MenuIcon = "fact_check"
             }
         ];
 }

@@ -17,6 +17,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Jellyfin.Plugin.MediaCare.Tests" />
     <EmbeddedResource Include="Configuration\configPage.html" />
+    <EmbeddedResource Include="Pages\*.html" />
   </ItemGroup>
 
 </Project>

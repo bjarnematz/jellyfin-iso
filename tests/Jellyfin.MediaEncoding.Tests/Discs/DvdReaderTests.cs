@@ -61,6 +61,46 @@ public sealed class DvdReaderTests : IDisposable
         Assert.Null(DvdReader.SelectMainTitle([]));
     }
 
+    [Theory]
+    [InlineData(100, 100, 0)]
+    [InlineData(100, 101, 0)]
+    [InlineData(100, 97, 3)]
+    public void GetMissingBytes_Image_ComparesWithFileSystem(uint volumeSectors, int fileSectors, int missingSectors)
+    {
+        var volume = new byte[SectorSize];
+        "\u0001CD001"u8.CopyTo(volume);
+        "NARNIA_3                        "u8.CopyTo(volume.AsSpan(40));
+        BinaryPrimitives.WriteUInt32LittleEndian(volume.AsSpan(80), volumeSectors);
+
+        var path = Path.Join(_path, "movie.iso");
+        using (var file = File.Create(path))
+        {
+            file.SetLength(fileSectors * SectorSize);
+            file.Position = 16 * SectorSize;
+            file.Write(volume);
+        }
+
+        Assert.Equal(missingSectors * SectorSize, DvdReader.GetMissingBytes(path));
+        Assert.Equal("NARNIA_3", DvdReader.ReadName(path));
+    }
+
+    [Theory]
+    [InlineData(10, 0)]
+    [InlineData(6, 4)]
+    public void GetMissingBytes_Folder_ComparesWithTitleSet(int videoSectors, int missingSectors)
+    {
+        var info = CreateTitleSetInfo();
+        SetUInt32(info, 12, 15);
+        File.WriteAllBytes(Path.Join(_path, "VIDEO_TS.IFO"), CreateMenuInfo());
+        File.WriteAllBytes(Path.Join(_path, "VTS_01_0.IFO"), info);
+        File.WriteAllBytes(Path.Join(_path, "VTS_01_0.BUP"), info);
+        File.WriteAllBytes(Path.Join(_path, "VTS_01_1.VOB"), new byte[videoSectors * SectorSize]);
+        File.WriteAllBytes(Path.Join(_path, "VTS_02_1.VOB"), new byte[SectorSize]);
+
+        Assert.Equal(missingSectors * SectorSize, DvdReader.GetMissingBytes(_path));
+        Assert.Null(DvdReader.ReadName(_path));
+    }
+
     private static void AssertMainTitle(DiscTitle? title, string file, long offset)
     {
         Assert.NotNull(title);

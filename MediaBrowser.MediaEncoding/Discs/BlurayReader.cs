@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace MediaBrowser.MediaEncoding.Discs;
 
@@ -16,6 +18,10 @@ internal static class BlurayReader
     private const int TicksPerSecond = 45000;
 
     private const byte EndlessStill = 2;
+
+    // A transport stream packet with its arrival time
+    private const int SourcePacketSize = 192;
+    private const int SourcePacketCountOffset = 56;
 
     private static readonly TimeSpan _sameLengthTolerance = TimeSpan.FromSeconds(5);
 
@@ -29,13 +35,12 @@ internal static class BlurayReader
     /// <returns>The playlists, empty if the path isn't a readable Blu-ray.</returns>
     public static IReadOnlyList<DiscTitle> ReadTitles(string path)
     {
-        var root = new DirectoryInfo(path);
-        if (!root.Exists)
+        var root = GetRoot(path);
+        if (root is null)
         {
             return [];
         }
 
-        root = GetFolder(root, "BDMV") ?? root;
         var playlists = GetFolder(root, "PLAYLIST");
         var streams = GetFiles(GetFolder(root, "STREAM"), ".m2ts");
         var clips = GetFiles(GetFolder(root, "CLIPINF"), ".clpi");
@@ -89,6 +94,73 @@ internal static class BlurayReader
             .ThenByDescending(t => t.Chapters.Count)
             .ThenBy(t => t.Number)
             .First();
+    }
+
+    /// <summary>
+    /// Reads the title from the library information, which not every disc has.
+    /// </summary>
+    /// <param name="path">The path to the BDMV folder or to its parent folder.</param>
+    /// <returns>The title, or <c>null</c> if there is none.</returns>
+    public static string? ReadName(string path)
+    {
+        var folder = GetRoot(path);
+        foreach (var name in (string[])["META", "DL"])
+        {
+            folder = folder is null ? null : GetFolder(folder, name);
+        }
+
+        var file = GetFiles(folder, ".xml")
+            .Where(f => f.Key.StartsWith("bdmt_", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Key.EndsWith("deu", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(f => f.Key.EndsWith("eng", StringComparison.OrdinalIgnoreCase))
+            .Select(f => f.Value)
+            .FirstOrDefault();
+        if (file is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var reader = XmlReader.Create(file.FullName, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+            var title = XDocument.Load(reader).Descendants().FirstOrDefault(e => e.Name.LocalName == "name")?.Value;
+
+            // Many discs only name the format
+            title = title?.Replace("Blu-ray", string.Empty, StringComparison.OrdinalIgnoreCase).Trim(' ', '-', '\u2122', '\u00AE', '(', ')');
+            return string.IsNullOrEmpty(title) ? null : title;
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Compares the stream files with the sizes which their clip information names.
+    /// </summary>
+    /// <param name="path">The path to the BDMV folder or to its parent folder.</param>
+    /// <returns>The number of missing bytes.</returns>
+    public static long GetMissingBytes(string path)
+    {
+        var root = GetRoot(path);
+        if (root is null)
+        {
+            return 0;
+        }
+
+        var streams = GetFiles(GetFolder(root, "STREAM"), ".m2ts");
+        var missing = 0L;
+        foreach (var (name, file) in GetFiles(GetFolder(root, "CLIPINF"), ".clpi"))
+        {
+            var data = File.ReadAllBytes(file.FullName);
+            if (data.Length >= SourcePacketCountOffset + 4 && data.AsSpan().StartsWith("HDMV"u8))
+            {
+                var expected = GetUInt32(data, SourcePacketCountOffset) * (long)SourcePacketSize;
+                missing += Math.Max(0, expected - (streams.TryGetValue(name, out var stream) ? stream.Length : 0));
+            }
+        }
+
+        return missing;
     }
 
     /// <summary>
@@ -275,6 +347,12 @@ internal static class BlurayReader
         {
             return null;
         }
+    }
+
+    private static DirectoryInfo? GetRoot(string path)
+    {
+        var root = new DirectoryInfo(path);
+        return root.Exists ? GetFolder(root, "BDMV") ?? root : null;
     }
 
     private static DirectoryInfo? GetFolder(DirectoryInfo parent, string name)

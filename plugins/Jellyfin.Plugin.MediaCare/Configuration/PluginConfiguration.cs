@@ -11,4 +11,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether the search finds titles despite typing errors.
     /// </summary>
     public bool EnableFuzzySearch { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the ISO 639-2 code of the language in which every movie and episode should be available.
+    /// </summary>
+    public string AudioLanguage { get; set; } = "deu";
 }

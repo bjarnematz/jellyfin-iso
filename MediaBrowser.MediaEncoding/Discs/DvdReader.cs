@@ -112,6 +112,49 @@ internal static class DvdReader
             .First();
     }
 
+    /// <summary>
+    /// Reads the volume name of an image.
+    /// </summary>
+    /// <param name="path">The path to the DVD.</param>
+    /// <returns>The name, or <c>null</c> for folders and unnamed discs.</returns>
+    public static string? ReadName(string path)
+    {
+        var name = ReadVolumeDescriptor(path) is { } volume ? Encoding.ASCII.GetString(volume, 40, 32).Trim(' ', '\0') : null;
+        return string.IsNullOrEmpty(name) ? null : name;
+    }
+
+    /// <summary>
+    /// Compares the size of the DVD with the size which its file system or its title sets name.
+    /// </summary>
+    /// <param name="path">The path to an image, to a VIDEO_TS folder or to its parent folder.</param>
+    /// <returns>The number of missing bytes.</returns>
+    public static long GetMissingBytes(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return FolderSource.Open(path)?.GetMissingBytes() ?? 0;
+        }
+
+        return ReadVolumeDescriptor(path) is { } volume
+            ? Math.Max(0, (BinaryPrimitives.ReadUInt32LittleEndian(volume.AsSpan(80)) * (long)SectorSize) - new FileInfo(path).Length)
+            : 0;
+    }
+
+    private static byte[]? ReadVolumeDescriptor(string path)
+    {
+        const int VolumeDescriptorSector = 16;
+
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        stream.Position = VolumeDescriptorSector * SectorSize;
+        var data = new byte[SectorSize];
+        return stream.ReadAtLeast(data, SectorSize, false) == SectorSize && data.AsSpan().StartsWith("\u0001CD001"u8) ? data : null;
+    }
+
     private static DiscTitle? ReadTitle(IDvdSource source, byte[] info, int number, int titleSet, int titleInSet)
     {
         var chapterTable = GetSectorOffset(info, 0xC8);
@@ -504,6 +547,26 @@ internal static class DvdReader
             }
 
             return files.ContainsKey("VIDEO_TS.IFO") ? new FolderSource(files) : null;
+        }
+
+        public long GetMissingBytes()
+        {
+            var missing = 0L;
+            foreach (var (name, info) in _files)
+            {
+                if (!name.StartsWith("VTS_", StringComparison.OrdinalIgnoreCase) || !name.EndsWith("_0.IFO", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // The last sector of the title set, which ends with a copy of the information file
+                var data = File.ReadAllBytes(info.FullName);
+                var expected = data.Length < 16 ? 0 : (GetUInt32(data, 12) + 1L) * SectorSize;
+                var size = _files.Where(f => f.Key.StartsWith(name[..^5], StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value.Length);
+                missing += Math.Max(0, expected - size);
+            }
+
+            return missing;
         }
 
         public byte[] ReadMenuInfo() => File.ReadAllBytes(_files["VIDEO_TS.IFO"].FullName);

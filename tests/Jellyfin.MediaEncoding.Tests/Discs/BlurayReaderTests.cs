@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using MediaBrowser.MediaEncoding.Discs;
 using Xunit;
@@ -50,6 +51,57 @@ public class BlurayReaderTests
     [Fact]
     public void SelectMainTitle_OnlyLoops_ReturnsNull()
         => Assert.Null(BlurayReader.SelectMainTitle([CreateTitle(1, 1, 1, ("00001", 10, 1000), ("00001", 10, 1000))]));
+
+    [Fact]
+    public void GetMissingBytes_ShortAndMissingFiles_AreCounted()
+    {
+        var path = Directory.CreateTempSubdirectory("jellyfin-bluray-").FullName;
+        try
+        {
+            var clips = Directory.CreateDirectory(Path.Join(path, "BDMV", "CLIPINF")).FullName;
+            var streams = Directory.CreateDirectory(Path.Join(path, "BDMV", "STREAM")).FullName;
+            foreach (var (name, size) in new[] { ("00001", 32), ("00002", 30), ("00003", 0) })
+            {
+                var data = new byte[60];
+                "HDMV0200"u8.CopyTo(data);
+                data[59] = 32;
+                File.WriteAllBytes(Path.Join(clips, name + ".clpi"), data);
+                if (size > 0)
+                {
+                    File.WriteAllBytes(Path.Join(streams, name + ".m2ts"), new byte[size * 192]);
+                }
+            }
+
+            Assert.Equal((2 + 32) * 192, BlurayReader.GetMissingBytes(path));
+        }
+        finally
+        {
+            Directory.Delete(path, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Das Schloss im Himmel", "Das Schloss im Himmel")]
+    [InlineData("Alice in Wonderland - Blu-ray\u2122", "Alice in Wonderland")]
+    [InlineData("Blu-ray", null)]
+    public void ReadName_LibraryInformation_DropsFormat(string name, string? expected)
+    {
+        var path = Directory.CreateTempSubdirectory("jellyfin-bluray-").FullName;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Join(path, "BDMV", "META", "DL")).FullName;
+            File.WriteAllText(Path.Join(folder, "bdmt_eng.xml"), "<disclib/>");
+            File.WriteAllText(
+                Path.Join(folder, "bdmt_deu.xml"),
+                $"""<?xml version="1.0" encoding="UTF-8"?><disclib xmlns="urn:BDA:bdmv;disclib"><di:discinfo xmlns:di="urn:BDA:bdmv;discinfo"><di:title><di:name>{name}</di:name></di:title></di:discinfo></disclib>""");
+
+            Assert.Equal(expected, BlurayReader.ReadName(path));
+        }
+        finally
+        {
+            Directory.Delete(path, true);
+        }
+    }
 
     private static DiscTitle CreateTitle(int number, int chapters, int streams, params (string Clip, int Seconds, long Size)[] clips)
         => new(
