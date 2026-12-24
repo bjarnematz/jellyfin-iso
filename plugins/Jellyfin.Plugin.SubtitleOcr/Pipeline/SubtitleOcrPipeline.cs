@@ -281,7 +281,7 @@ public class SubtitleOcrPipeline
             if (events.Count == 0)
             {
                 _logger.LogWarning(
-                    "Stream {Index} of {Path} produced no usable events ({Dropped} dropped); the database likely needs training for this font",
+                    "Stream {Index} of {Path} produced no usable events ({Dropped} dropped); the track is empty or its font can't be read",
                     stream.StreamIndex, mediaPath, dropped);
                 return;
             }
