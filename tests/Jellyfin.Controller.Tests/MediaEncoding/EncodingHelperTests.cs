@@ -399,4 +399,20 @@ public class EncodingHelperTests
             configurationManager.Object,
             pathManager.Object);
     }
+
+    [Theory]
+    [InlineData(VideoType.VideoFile, false, "yadif=0:-1:0")]
+    [InlineData(VideoType.Iso, false, "idet,yadif=0:-1:1")]
+    [InlineData(VideoType.Dvd, false, "idet,yadif=0:-1:1")]
+    [InlineData(VideoType.Dvd, true, "yadif=1:-1:0")]
+    public void GetSwDeinterlaceFilter_Disc_OnlyProcessesInterlacedFrames(VideoType videoType, bool doubleRate, string expected)
+    {
+        var state = new EncodingJobInfo(TranscodingJobType.Hls)
+        {
+            MediaSource = new MediaSourceInfo { VideoType = videoType },
+            VideoStream = new MediaStream { Type = MediaStreamType.Video, RealFrameRate = 25, AverageFrameRate = 25 }
+        };
+
+        Assert.Equal(expected, EncodingHelper.GetSwDeinterlaceFilter(state, new EncodingOptions { DeinterlaceDoubleRate = doubleRate }));
+    }
 }

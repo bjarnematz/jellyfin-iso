@@ -3670,9 +3670,16 @@ namespace MediaBrowser.Controller.MediaEncoding
         public static string GetSwDeinterlaceFilter(EncodingJobInfo state, EncodingOptions options)
         {
             var doubleRateDeint = options.DeinterlaceDoubleRate && state.VideoStream?.ReferenceFrameRate <= 30;
+
+            // Discs often mark all video as interlaced, while only the credits or a few scenes really are.
+            // Only the frames which look interlaced are processed, the others keep their full detail.
+            // At double rate all frames have to be processed to get a constant frame rate.
+            var isDisc = state.MediaSource?.VideoType is VideoType.Dvd or VideoType.BluRay or VideoType.Iso;
+            var detectFrames = isDisc && !doubleRateDeint;
+
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}={1}:-1:0",
+                detectFrames ? "idet,{0}={1}:-1:1" : "{0}={1}:-1:0",
                 options.DeinterlaceMethod.ToString().ToLowerInvariant(),
                 doubleRateDeint ? "1" : "0");
         }
